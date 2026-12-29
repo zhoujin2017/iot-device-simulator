@@ -1,5 +1,7 @@
 # IoT Lab · MQTT 设备模拟器
 
+**[详细使用手册](docs/USER_GUIDE.md)** · [连接设置为什么为空](docs/USER_GUIDE.md#install) · [完整参数表](docs/USER_GUIDE.md#settings) · [测试中台联调](docs/USER_GUIDE.md#cloud) · [配置交接](docs/USER_GUIDE.md#share) · [故障排查](docs/USER_GUIDE.md#debug)
+
 [![Simulator tests](https://github.com/zhoujin2017/iot-device-simulator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/zhoujin2017/iot-device-simulator/actions/workflows/test.yml)
 [![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-267443)](package.json)
 
@@ -185,6 +187,8 @@ main().catch(error => { console.error(error.message); process.exitCode = 1 })
 每条新指令使用不同 msgId。同一设备会话最多缓存最近 100 个回执，5 分钟内相同 ID 与相同指令重发时直接返回缓存回执。相同 ID 的不同内容返回 409。其他返回码包括 200 成功、400 无效属性或值、408 过期、500 模拟失败、501 暂不支持未来调度。多属性指令逐项处理，部分失败时以 results 为准。
 
 ## 配置与测试中台
+
+指定测试设备的事件上报会在外部 MQTT 和中台凭据配置齐全时查询设备日志，核对事件编码和消息 ID。事件历史入库与告警联动需要单独验收。同步控制接口超时时，模拟器会检查关联回执、中台日志与最新属性，不会自动重发。外部设备先回复控制，约 300 毫秒后上报仍有效的变更值。
 
 复制 .env.example 为 .env，按需设置后重启。中台适配器使用固定的 HTTP 接口约定，平台不同可修改 server.js 的 api、action 和 platformCommand。默认不会写入中台。
 

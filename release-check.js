@@ -10,6 +10,7 @@ const files = [
   'README.md',
   'compose.yaml',
   'docs/demo.png',
+  'docs/USER_GUIDE.md',
   'engine.js',
   'examples/fan.json',
   'index.html',

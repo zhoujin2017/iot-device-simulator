@@ -189,11 +189,28 @@ test('本地 HTTP 中台替身经独立 MQTT Broker 下发并回读水阀状态'
     pending,
     online = false
   const seen = []
+  const records = []
+  let writes = 0
   await cloud.subscribeAsync(root + '#')
   cloud.on('message', (topic, buf) => {
     const p = JSON.parse(buf)
     seen.push(topic.slice(root.length))
     if (topic === root + 'heartbeat') online = true
+    if (topic === root + 'post/events')
+      records.push({
+        content: JSON.stringify({ messageType: 'EVENT', event: p.data[0].code, messageId: p.msgId }),
+      })
+    if (topic === root + 'control/reply' && p.data.originMsgId === 'wp:qa-43') {
+      records.push({
+        content: JSON.stringify({
+          messageType: 'WRITE_PROPERTY_REPLY',
+          messageId: 'qa-43',
+          success: true,
+          properties: { power: p.data.results[0].actualValue },
+        }),
+      })
+      pending.writeHead(504).end(JSON.stringify({ message: 'Timeout' }))
+    }
     if (topic === root + 'control/reply' && p.data.originMsgId === 'qa-42' && p.data.code === 200) {
       pending?.end(JSON.stringify({ status: 200, result: [{ power: p.data.results[0].actualValue }] }))
     }
@@ -212,13 +229,18 @@ test('本地 HTTP 中台替身经独立 MQTT Broker 下发并回读水阀状态'
           }),
         )
       if (req.url === path + '/property/status') return res.end(JSON.stringify({ result: latest }))
+      if (req.url === path + '/logs?pageSize=50')
+        return res.end(JSON.stringify({ result: { data: records } }))
       if (req.method === 'PUT' && req.url === path + '/property') {
         let raw = ''
         for await (const part of req) raw += part
         pending = res
         return cloud.publish(
           root + 'control/set',
-          JSON.stringify({ msgId: 'qa-42', data: [{ k: 'power', v: JSON.parse(raw).power }] }),
+          JSON.stringify({
+            msgId: ++writes === 1 ? 'qa-42' : 'wp:qa-43',
+            data: [{ k: 'power', v: JSON.parse(raw).power }],
+          }),
           { qos: 1 },
         )
       }
@@ -285,5 +307,9 @@ test('本地 HTTP 中台替身经独立 MQTT Broker 下发并回读水阀状态'
     'control/reply',
     'post/properties',
   ])
+  assert.match((await op('control', { data: { power: 1 } })).message, /同步接口超时.*未重发.*qa-43/)
+  assert.equal(writes, 2)
+  assert.equal(latest.value, 1)
+  assert.match((await op('event', { data: { code: 'simCheck' } })).message, /已确认事件 simCheck/)
   await op('offline')
 })

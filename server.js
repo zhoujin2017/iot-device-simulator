@@ -155,12 +155,12 @@ function log(d, dir, path, body, link) {
   list.length = Math.min(300, list.length)
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until(read, reason, ms = 5000) {
+async function until(read, reason, ms = 5000, interval = 150) {
   const end = Date.now() + ms
   do {
     const result = await read()
     if (result) return result
-    await sleep(150)
+    await sleep(interval)
   } while (Date.now() < end)
   throw Error(reason)
 }
@@ -209,6 +209,24 @@ function expected(d, data) {
   }
   return values
 }
+async function confirmPlatformLog(d, match, reason) {
+  return until(
+    async () => {
+      const page = await api('/device-instance/' + d.id + '/logs?pageSize=50')
+      return page.data?.some((row) => {
+        try {
+          const m = parse(row.content)
+          return (!m.deviceId || m.deviceId === d.id) && match(m)
+        } catch {
+          return false
+        }
+      })
+    },
+    reason,
+    7000,
+    750,
+  )
+}
 async function platformCommand(d, data) {
   const host = new URL(env.MQTT_URL).hostname
   const live = env.IOT_CONTROL === '1' && env.IOT_API?.startsWith('https://')
@@ -230,12 +248,18 @@ async function platformCommand(d, data) {
   const latest = () => api(path + '/property/' + encodeURIComponent(property))
   const before = await latest()
   const startSeq = sequence
-  const result = await api(path + '/property', data, 'PUT')
-  const replies = Array.isArray(result) ? result : [result]
-  check(
-    replies.some((r) => r && Object.hasOwn(r, key) && sameValue(r[key], v)),
-    '中台未返回预期控制结果',
-  )
+  let timedOut = false
+  try {
+    const result = await api(path + '/property', data, 'PUT')
+    const replies = Array.isArray(result) ? result : [result]
+    check(
+      replies.some((r) => r && Object.hasOwn(r, key) && sameValue(r[key], v)),
+      '中台未返回预期控制结果',
+    )
+  } catch (e) {
+    if (e.name !== 'TimeoutError' && !/^timeout$/i.test(e.message)) throw e
+    timedOut = true
+  }
   const history = () => logs[d.site].filter((x) => x.id === d.id && x.seq > startSeq)
   const cmd = await until(
     () =>
@@ -260,6 +284,18 @@ async function platformCommand(d, data) {
       ),
     '未观察到关联回执',
   )
+  if (timedOut) {
+    const messageId = String(cmd.body.msgId).replace(/^wp:/, '')
+    await confirmPlatformLog(
+      d,
+      (m) =>
+        m.messageType === 'WRITE_PROPERTY_REPLY' &&
+        m.messageId === messageId &&
+        m.success === true &&
+        sameValue(m.properties?.[key], v),
+      '同步接口超时，未查到中台成功回执，请检查设备日志后再操作',
+    )
+  }
   await until(
     async () => {
       const row = await latest()
@@ -273,6 +309,7 @@ async function platformCommand(d, data) {
   )
   return {
     message:
+      (timedOut ? '同步接口超时，已通过中台日志核验，未重发。' : '') +
       (live ? '测试中台' : '本地测试服务') +
       '已验证下发、回执、属性回读 ' +
       property +
@@ -290,6 +327,7 @@ function send(d, path, data, link) {
     if (sessions.get(d) !== s) return
     log(d, err ? '失败' : '发送', path, err?.message || body, link)
   })
+  return body.msgId
 }
 function report(d, values = d.values, link) {
   check(object(values) && Object.keys(values).length, '属性须为非空 JSON 对象')
@@ -397,7 +435,21 @@ function executeCommand(d, msg, mode, link) {
       reported.flame = 0
       reported.fanState = 0
     }
-    report(d, reported, link)
+    // Some gateways lose one of two records with identical timestamps.
+    // Apply changes now, then report only values that are still current.
+    if (env.MQTT_URL && !probes.has(d)) {
+      const s = sessions.get(d)
+      Object.assign(d.values, reported)
+      const timer = setTimeout(() => {
+        s.timers.delete(timer)
+        if (sessions.get(d) !== s || !s.ready) return
+        const current = Object.fromEntries(
+          Object.entries(reported).filter(([k, v]) => sameValue(d.values[k], v)),
+        )
+        if (Object.keys(current).length) report(d, current, link)
+      }, 300)
+      s.timers.set(timer, () => log(d, '异常', 'post/properties', '连接关闭，已取消属性回报', link))
+    } else report(d, reported, link)
     if (!probes.has(d)) save()
   }
 }
@@ -660,10 +712,21 @@ async function action(
       case 'step':
         report(d, simulate(d, model(d).fields))
         break
-      case 'event':
+      case 'event': {
         check(data?.code, '请输入事件编码')
-        send(d, 'post/events', [{ type: 'system', level: 'info', ...data, ts: Date.now() }])
+        const msgId = send(d, 'post/events', [
+          { type: 'system', level: 'info', ...data, ts: Date.now() },
+        ])
+        if (env.MQTT_URL && env.IOT_API && env.IOT_TOKEN && d.id === env.IOT_SIM_DEVICE) {
+          await confirmPlatformLog(
+            d,
+            (m) => m.messageType === 'EVENT' && m.messageId === msgId && m.event === data.code,
+            '已发起上报，未在中台日志中确认事件',
+          )
+          return { message: '中台日志已确认事件 ' + data.code + ' · ' + msgId }
+        }
         break
+      }
       case 'regression':
         check(!runningProbe, '已有回归测试正在运行，请稍后再试')
         runningProbe = true
