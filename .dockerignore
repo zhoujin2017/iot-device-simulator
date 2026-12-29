@@ -5,6 +5,7 @@
 !settings.js
 !settings.html
 !engine.js
+!regression.js
 !samples.js
 !index.html
 !Dockerfile

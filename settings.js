@@ -21,7 +21,9 @@ function strategy(x) {
     typeof x.dynamic === 'boolean' && ['ok', 'fail', 'silent'].includes(x.mode),
     '响应或模拟策略无效',
   )
-  return { interval: x.interval, dynamic: x.dynamic, mode: x.mode }
+  const delayMs = x.delayMs ?? 0
+  check(Number.isInteger(delayMs) && delayMs >= 0 && delayMs <= 30000, '响应延迟应为 0–30000 毫秒的整数')
+  return { interval: x.interval, dynamic: x.dynamic, mode: x.mode, delayMs }
 }
 function clean(x) {
   if (Array.isArray(x)) return x.filter((f) => !object(f) || !sensitive.test(f.id || '')).map(clean)
@@ -57,6 +59,7 @@ function settingsService({ db, env, product, sessions, write, changeBroker, stop
   const initial = { ...env }
   const defaults = {
     interval: 0,
+    delayMs: 0,
     dynamic: true,
     mode: 'ok',
     heartbeat: 60,
@@ -100,7 +103,7 @@ function settingsService({ db, env, product, sessions, write, changeBroker, stop
       defaults: current(),
       connection: safe,
       credentials: Object.fromEntries([...secretKeys, 'MQTT_ACCOUNTS'].map((k) => [k, !!env[k]])),
-      online: sessions.size,
+      online: [...sessions.keys()].filter((d) => d.site).length,
     }
   }
   function profile(scope, withAddresses) {
@@ -171,7 +174,7 @@ function settingsService({ db, env, product, sessions, write, changeBroker, stop
       const devices = new Map()
       let replaced = 0
       for (const d of g.devices) {
-        keys(d, ['id', 'product', 'values', 'interval', 'mode', 'dynamic', 'demo'])
+        keys(d, ['id', 'product', 'values', 'interval', 'mode', 'dynamic', 'demo', 'delayMs'])
         check(valid(d.id) && !devices.has(d.id), '设备 ID 无效或重复 ' + d.id)
         const p = models.get(d.product)
         check(p, '缺少对应产品 ' + d.product)
@@ -203,7 +206,7 @@ function settingsService({ db, env, product, sessions, write, changeBroker, stop
       const city = db[site],
         d = city.devices.find((x) => x.id === id)
       check(d, '设备不存在')
-      keys(data, ['values', 'mode', 'dynamic', 'interval'])
+      keys(data, ['values', 'mode', 'dynamic', 'interval', 'delayMs'])
       const values = data.values || {}
       validateValues(
         city.products.find((x) => x.id === d.product),
@@ -262,7 +265,7 @@ function settingsService({ db, env, product, sessions, write, changeBroker, stop
       )
     if (newConn.IOT_REGISTER === '1') check(newConn.IOT_API, '注册需要中台地址')
     const affected = [...sessions.keys()].filter(
-      (d) => mqttChange || opts.topicRoot !== current().topicRoot || !!data.groups?.[d.site],
+      (d) => d.site && (mqttChange || opts.topicRoot !== current().topicRoot || !!data.groups?.[d.site]),
     )
     if (op === 'previewProfile')
       return { summary, defaults: opts, affected: affected.map((d) => d.id), addresses: data.connection }
@@ -289,3 +292,4 @@ function settingsService({ db, env, product, sessions, write, changeBroker, stop
   return { current, handle }
 }
 module.exports = settingsService
+module.exports.strategy = strategy

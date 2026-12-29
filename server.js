@@ -6,6 +6,9 @@ const mqtt = require('mqtt'),
 const file =
   env.STATE || (env.MQTT_URL || env.IOT_REGISTER === '1' ? 'state-testenv.json' : 'state.json')
 const { defaults, accepts, simulate } = require('./engine')
+const { strategy } = require('./settings')
+const { isDeepStrictEqual } = require('node:util')
+const regression = require('./regression')
 fs.mkdirSync(require('node:path').dirname(file), { recursive: true })
 const save = (state = db) => {
   fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 })
@@ -13,6 +16,13 @@ const save = (state = db) => {
 }
 const sessions = new Map(),
   logs = { SZ: [], WH: [] }
+const probes = new WeakMap()
+const productVersions = new WeakMap()
+const boot = crypto.randomUUID()
+let sequence = 0
+const sameValue = (a, b) =>
+  isDeepStrictEqual(a, b) ||
+  (!object(a) && !object(b) && !Array.isArray(a) && !Array.isArray(b) && String(a) === String(b))
 const valid = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(x)
 const check = (v, m) => {
   if (!v) throw Error(m)
@@ -101,7 +111,7 @@ function city(site) {
 }
 const db = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { SZ: city('SZ'), WH: city('WH') }
 const settings = require('./settings')({ db, env, product, sessions, write: save, changeBroker, stop })
-const model = (d) => db[d.site].products.find((p) => p.id === d.product)
+const model = (d) => probes.get(d)?.model ?? db[d.site].products.find((p) => p.id === d.product)
 async function api(path, body, method = body ? 'POST' : 'GET') {
   check(env.IOT_API && env.IOT_TOKEN, '请配置 IOT_API 和 IOT_TOKEN')
   const r = await fetch(env.IOT_API.replace(/\/$/, '') + path, {
@@ -124,11 +134,24 @@ check(
   /^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*$/.test(settings.current().topicRoot),
   'TOPIC_ROOT 必须是有效的 MQTT 主题前缀',
 )
-const base = (d) => settings.current().topicRoot + '/' + d.product + '/' + d.id + '/'
+const base = (d) =>
+  probes.get(d)?.root ?? settings.current().topicRoot + '/' + d.product + '/' + d.id + '/'
 const packet = (data) => ({ ver: '1.0', msgId: crypto.randomUUID(), ts: Date.now(), data })
-function log(d, dir, path, body) {
+function log(d, dir, path, body, link) {
+  if (probes.has(d)) {
+    if (dir === '接收') probes.get(d).received.push(body.msgId)
+    return
+  }
   const list = logs[d.site]
-  list.unshift({ time: Date.now(), id: d.id, dir, topic: base(d) + path, body })
+  list.unshift({
+    seq: ++sequence,
+    time: Date.now(),
+    id: d.id,
+    dir,
+    topic: base(d) + path,
+    body,
+    ...link,
+  })
   list.length = Math.min(300, list.length)
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -142,9 +165,10 @@ async function until(read, reason, ms = 5000) {
   throw Error(reason)
 }
 async function localCommand(d, data) {
+  const session = sessions.get(d)
+  const root = base(d)
   const client = await mqtt.connectAsync(url, { reconnectPeriod: 0, connectTimeout: 4000 })
   const msg = packet(Object.entries(data).map(([k, v]) => ({ k, v })))
-  const root = base(d)
   let reply
   const reports = []
   try {
@@ -156,20 +180,23 @@ async function localCommand(d, data) {
       } catch {}
     })
     await client.subscribeAsync([root + 'control/reply', root + 'post/properties'], { qos: 1 })
+    check(sessions.get(d) === session && session.ready, '设备连接已变更，未下发')
+    const started = Date.now()
     await client.publishAsync(root + 'control/set', JSON.stringify(msg), { qos: 1 })
-    await until(() => reply, '本地 MQTT 控制超时，未收到对应回执')
-    check(reply.code === 200, '设备返回失败 ' + reply.code)
+    await until(() => reply, '等待回执超过 5 秒，请核对迟到的回执再决定是否重试 · ' + msg.msgId)
+    check(reply.code === 200, '设备返回失败 ' + reply.code + ' · ' + msg.msgId)
     const values = expected(d, data)
     await until(
       () =>
         reports.some((arr) =>
-          Object.entries(values).every(([k, v]) =>
-            arr.some((f) => f.k === k && String(f.v) === String(v)),
-          ),
+          Object.entries(values).every(([k, v]) => arr.some((f) => f.k === k && sameValue(f.v, v))),
         ),
       '已收到回执，未收到预期属性',
     )
-    return { message: '本地 MQTT 已验证下发、关联回执和属性回报 · ' + msg.msgId }
+    return {
+      message:
+        '本地 MQTT 已验证下发、关联回执和属性回报 · ' + (Date.now() - started) + ' ms · ' + msg.msgId,
+    }
   } finally {
     client.end(true)
   }
@@ -202,14 +229,14 @@ async function platformCommand(d, data) {
   const [[property, value]] = Object.entries(expected(d, data))
   const latest = () => api(path + '/property/' + encodeURIComponent(property))
   const before = await latest()
-  const time = Date.now()
+  const startSeq = sequence
   const result = await api(path + '/property', data, 'PUT')
   const replies = Array.isArray(result) ? result : [result]
   check(
-    replies.some((r) => r && Object.hasOwn(r, key) && String(r[key]) === String(v)),
+    replies.some((r) => r && Object.hasOwn(r, key) && sameValue(r[key], v)),
     '中台未返回预期控制结果',
   )
-  const history = () => logs[d.site].filter((x) => x.id === d.id && x.time >= time)
+  const history = () => logs[d.site].filter((x) => x.id === d.id && x.seq > startSeq)
   const cmd = await until(
     () =>
       history().find(
@@ -217,7 +244,7 @@ async function platformCommand(d, data) {
           x.dir === '接收' &&
           x.topic.endsWith('/control/set') &&
           Array.isArray(x.body?.data) &&
-          x.body.data.some((item) => item.k === key && String(item.v) === String(v)),
+          x.body.data.some((item) => item?.k === key && sameValue(item.v, v)),
       ),
     '未观察到匹配的 MQTT 下发',
   )
@@ -227,6 +254,7 @@ async function platformCommand(d, data) {
         (x) =>
           x.dir === '发送' &&
           x.topic.endsWith('/control/reply') &&
+          x.traceId === cmd.traceId &&
           x.body.data.originMsgId === cmd.body.msgId &&
           x.body.data.code === 200,
       ),
@@ -237,7 +265,7 @@ async function platformCommand(d, data) {
       const row = await latest()
       return (
         Number(row.timestamp) > Number(before.timestamp || 0) &&
-        String(row.value ?? row.numberValue ?? row.stringValue) === String(value)
+        sameValue(row.value ?? row.numberValue ?? row.stringValue, value)
       )
     },
     '控制已回执，未回读到更新后的中台属性',
@@ -254,44 +282,86 @@ async function platformCommand(d, data) {
       cmd.body.msgId,
   }
 }
-function send(d, path, data) {
+function send(d, path, data, link) {
   const s = sessions.get(d)
   check(s?.ready, '设备未连接')
   const body = packet(data)
   s.client.publish(base(d) + path, JSON.stringify(body), { qos: 1 }, (err) => {
-    log(d, err ? '失败' : '发送', path, err?.message || body)
+    if (sessions.get(d) !== s) return
+    log(d, err ? '失败' : '发送', path, err?.message || body, link)
   })
 }
-function report(d, values = d.values) {
+function report(d, values = d.values, link) {
   check(object(values) && Object.keys(values).length, '属性须为非空 JSON 对象')
   send(
     d,
     'post/properties',
     Object.entries(values).map(([k, v]) => ({ k, v, ts: Date.now() })),
+    link,
   )
   d.values = { ...d.values, ...values }
 }
 function receive(d, msg) {
-  log(d, '接收', 'control/set', msg)
-  check(msg?.msgId && Array.isArray(msg.data) && msg.data.length, '控制格式错误')
+  const traceId = crypto.randomUUID()
+  const start = Date.now()
+  log(d, '接收', 'control/set', msg, { traceId, mode: d.mode, delayMs: d.delayMs || 0 })
+  check(
+    ((typeof msg?.msgId === 'string' && msg.msgId.length > 0) || Number.isSafeInteger(msg?.msgId)) &&
+      Array.isArray(msg.data) &&
+      msg.data.length &&
+      msg.data.every(object),
+    '控制格式错误',
+  )
   if (d.mode === 'silent') return
+  const s = sessions.get(d)
+  const mode = d.mode
+  const execute = () => {
+    if (sessions.get(d) !== s || !s.ready) return
+    const link = { traceId, elapsedMs: Date.now() - start, commandId: msg.msgId }
+    try {
+      executeCommand(d, msg, mode, link)
+    } catch (e) {
+      log(d, '异常', 'control/set', e.message, link)
+    }
+  }
+  if (!d.delayMs) return execute()
+  check(s.timers.size < 256, '等待执行的指令过多')
+  const timer = setTimeout(() => {
+    s.timers.delete(timer)
+    execute()
+  }, d.delayMs)
+  s.timers.set(timer, () =>
+    log(d, '异常', 'control/set', '连接关闭，已取消待执行指令', {
+      traceId,
+      cancelled: true,
+      commandId: msg.msgId,
+    }),
+  )
+}
+function executeCommand(d, msg, mode, link) {
   const replies = sessions.get(d).replies
   const signature = JSON.stringify(msg.data)
   const prior = replies.get(msg.msgId)
   if (prior && Date.now() - prior.time < 300000) {
-    if (prior.signature === signature) return send(d, 'control/reply', prior.body)
-    return send(d, 'control/reply', {
-      originMsgId: msg.msgId,
-      code: 409,
-      message: 'duplicate msgId',
-      results: [],
-    })
+    if (prior.signature === signature)
+      return send(d, 'control/reply', prior.body, { ...link, duplicate: true })
+    return send(
+      d,
+      'control/reply',
+      {
+        originMsgId: msg.msgId,
+        code: 409,
+        message: 'duplicate msgId',
+        results: [],
+      },
+      link,
+    )
   }
   const changes = new Map()
   const results = msg.data.map(({ k, v, expireTime, execTime }) => {
     const field = model(d).fields.find((f) => f.id === k)
     const code =
-      d.mode === 'fail'
+      mode === 'fail'
         ? 500
         : !field ||
             (field.access?.length && !field.access.includes('write')) ||
@@ -315,7 +385,7 @@ function receive(d, msg) {
   }
   if (replies.size >= 100) replies.delete(replies.keys().next().value)
   replies.set(msg.msgId, { body, signature, time: Date.now() })
-  send(d, 'control/reply', body)
+  send(d, 'control/reply', body, link)
   if (changes.size) {
     const reported = Object.fromEntries(changes)
     if (d.product === 'swv' && changes.has('power')) {
@@ -327,43 +397,54 @@ function receive(d, msg) {
       reported.flame = 0
       reported.fanState = 0
     }
-    report(d, reported)
-    save()
+    report(d, reported, link)
+    if (!probes.has(d)) save()
   }
+}
+function cancelPending(s) {
+  for (const [timer, cancel] of s.timers) {
+    clearTimeout(timer)
+    cancel()
+  }
+  s.timers.clear()
 }
 function stop(d) {
   const s = sessions.get(d)
+  if (s) cancelPending(s)
   sessions.delete(d)
   s?.client.end(true)
 }
 function connect(d) {
   if (sessions.has(d)) return
+  const probe = probes.get(d)
+  const external = !probe && !!env.MQTT_URL
   const fill = (x) => x?.replaceAll('{dKey}', d.id).replaceAll('{pKey}', d.product)
   const accounts =
-    env.MQTT_URL && env.MQTT_ACCOUNTS
+    external && env.MQTT_ACCOUNTS
       ? JSON.parse(fs.readFileSync(env.MQTT_ACCOUNTS, 'utf8').replace(/^\uFEFF/, ''))
       : null
   const auth = accounts && Object.hasOwn(accounts, d.id) ? accounts[d.id] : null
   check(!accounts || object(auth), '未配置该设备的 MQTT 账号')
-  const clientId = env.MQTT_URL ? auth?.clientId || fill(env.MQTT_CLIENT_ID) || d.id : d.id
+  const clientId = external ? auth?.clientId || fill(env.MQTT_CLIENT_ID) || d.id : d.id
   check(
     ![...sessions.values()].some((s) => s.clientId === clientId),
     'MQTT Client ID 已被其他模拟设备使用',
   )
-  const client = mqtt.connect(url, {
+  const client = mqtt.connect(probe?.url ?? url, {
     clientId,
-    username: env.MQTT_URL ? auth?.username || fill(env.MQTT_USER) : undefined,
-    password: env.MQTT_URL ? auth?.password || fill(env.MQTT_PASSWORD) : undefined,
-    reconnectPeriod: 5000,
+    username: external ? auth?.username || fill(env.MQTT_USER) : undefined,
+    password: external ? auth?.password || fill(env.MQTT_PASSWORD) : undefined,
+    reconnectPeriod: probe ? 0 : 5000,
     resubscribe: false,
   })
-  const s = { client, clientId, ready: false, replies: new Map() }
+  const s = { client, clientId, ready: false, replies: new Map(), timers: new Map() }
   sessions.set(d, s)
   const error = (e) => {
     log(d, '异常', '', e.message)
     if ([4, 5, 134, 135].includes(e.code) && sessions.get(d) === s) stop(d)
   }
   client.on('error', error).on('close', () => {
+    cancelPending(s)
     s.ready = false
   })
   client.on('connect', () =>
@@ -390,7 +471,7 @@ function connect(d) {
 }
 setInterval(() => {
   for (const [d, s] of sessions)
-    if (s.ready) {
+    if (s.ready && !probes.has(d)) {
       const now = Date.now()
       if (now - s.beat >= settings.current().heartbeat * 1000) {
         send(d, 'heartbeat', { status: '1', rssi: -52 })
@@ -403,20 +484,30 @@ setInterval(() => {
     }
 }, 1000)
 async function action(
-  { site, op, id, productId, count = 1, data, interval, mode, dynamic, ids },
+  { site, op, id, productId, count = 1, data, interval, mode, dynamic, ids, delayMs, cursor },
   deferSave = false,
 ) {
   check(['SZ', 'WH'].includes(site), '城市错误')
   const c = db[site],
     d = c.devices.find((x) => x.id === id)
-  if (op === 'state')
+  if (op === 'state') {
+    if (!productVersions.has(c.products)) productVersions.set(c.products, crypto.randomUUID())
+    const productVersion = productVersions.get(c.products)
+    const incremental =
+      cursor?.boot === boot &&
+      cursor.site === site &&
+      Number.isSafeInteger(cursor.seq) &&
+      cursor.seq >= 0 &&
+      cursor.seq <= sequence
     return {
-      products: c.products,
+      cursor: { boot, site, seq: sequence, productVersion },
+      incremental,
+      products: incremental && cursor.productVersion === productVersion ? undefined : c.products,
       devices: c.devices.map((x) => ({
         ...x,
         status: sessions.get(x)?.ready ? '在线' : sessions.has(x) ? '连接中' : '离线',
       })),
-      logs: logs[site],
+      logs: incremental ? logs[site].filter((x) => x.seq > cursor.seq) : logs[site],
       topicRoot: settings.current().topicRoot,
       external: !!env.MQTT_URL,
       controlDevice: env.IOT_CONTROL === '1' ? env.IOT_SIM_DEVICE : undefined,
@@ -424,6 +515,7 @@ async function action(
       canSync: !!(env.IOT_API && env.IOT_TOKEN),
       register: env.IOT_REGISTER === '1',
     }
+  }
   if (op === 'batch') {
     check(
       ['online', 'offline', 'step', 'config'].includes(data?.action) &&
@@ -435,7 +527,7 @@ async function action(
     const errors = []
     for (const key of new Set(ids)) {
       try {
-        await action({ site, id: key, op: data.action, mode, interval, dynamic }, true)
+        await action({ site, id: key, op: data.action, mode, interval, dynamic, delayMs }, true)
       } catch (e) {
         errors.push(key + ' ' + e.message)
       }
@@ -514,6 +606,7 @@ async function action(
         values: structuredClone(p.values),
         mode: settings.current().mode,
         interval: settings.current().interval,
+        delayMs: settings.current().delayMs,
         dynamic: settings.current().dynamic,
       }
       if (env.IOT_REGISTER === '1') {
@@ -571,6 +664,24 @@ async function action(
         check(data?.code, '请输入事件编码')
         send(d, 'post/events', [{ type: 'system', level: 'info', ...data, ts: Date.now() }])
         break
+      case 'regression':
+        check(!runningProbe, '已有回归测试正在运行，请稍后再试')
+        runningProbe = true
+        try {
+          return await regression({
+            product: structuredClone(model(d)),
+            start: (test, ctx) => {
+              probes.set(test, ctx)
+              connect(test)
+            },
+            stop,
+            send,
+            report,
+            expected,
+          })
+        } finally {
+          runningProbe = false
+        }
       case 'control':
         check(
           sessions.get(d)?.ready && object(data) && Object.keys(data).length,
@@ -578,11 +689,10 @@ async function action(
         )
         return env.MQTT_URL ? platformCommand(d, data) : localCommand(d, data)
       case 'config':
-        check(
-          Number.isInteger(interval) && interval >= 0 && ['ok', 'fail', 'silent'].includes(mode),
-          '配置无效',
+        Object.assign(
+          d,
+          strategy({ interval, mode, dynamic: dynamic !== false, delayMs: delayMs ?? d.delayMs }),
         )
-        Object.assign(d, { interval, mode, dynamic: dynamic !== false })
         break
       default:
         throw Error('未知操作')
@@ -591,6 +701,8 @@ async function action(
   if (!deferSave && !['online', 'offline', 'event'].includes(op)) save()
   return {}
 }
+let runningProbe = false
+const commands = new Set()
 let url = env.MQTT_URL,
   queue = Promise.resolve()
 const web = http.createServer(async (req, res) => {
@@ -635,11 +747,22 @@ const web = http.createServer(async (req, res) => {
       )
       check(['SZ', 'WH'].includes(input.site), '城市错误')
     }
-    const task =
-      input.op === 'state'
-        ? action(input)
-        : queue.then(() => (config ? settings.handle(input) : action(input)))
-    if (input.op !== 'state') queue = task.catch(() => {})
+    // Keep slow device replies off the shared mutation queue. External writes
+    // still serialize with configuration changes to keep their endpoint fixed.
+    const independent =
+      input.op === 'state' || input.op === 'regression' || (input.op === 'control' && !env.MQTT_URL)
+    let task
+    if (independent) {
+      if (input.op === 'control') {
+        const key = input.site + '/' + input.id
+        check(!commands.has(key), '该设备有未完成的下发，请等待回执')
+        commands.add(key)
+        task = action(input).finally(() => commands.delete(key))
+      } else task = action(input)
+    } else {
+      task = queue.then(() => (config ? settings.handle(input) : action(input)))
+      queue = task.catch(() => {})
+    }
     res.end(JSON.stringify(await task))
   } catch (e) {
     res.statusCode = 400

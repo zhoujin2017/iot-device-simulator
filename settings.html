@@ -338,6 +338,7 @@
                 <option value="silent">不响应</option>
               </select></label
             >
+            <label>响应延迟（毫秒）<input type="number" id="delayMs" min="0" max="30000" /></label>
             <button id="saveDevice" class="primary push">保存设备策略</button>
           </div>
         </article>
@@ -382,6 +383,10 @@
               </select></label
             >
             <label
+              >响应延迟（毫秒）<input type="number" id="defaultDelay" min="0" max="30000" /><small
+                >0–30000，超过 5 秒可模拟本地等待超时</small
+              ></label
+            ><label
               >控制响应<select id="defaultMode">
                 <option value="ok">正常响应</option>
                 <option value="fail">模拟失败</option>
@@ -529,6 +534,7 @@
       $('topicRoot').value = o.topicRoot
       $('defaultInterval').value = o.interval
       $('defaultMode').value = o.mode
+      $('defaultDelay').value = o.delayMs ?? 0
       $('defaultDynamic').value = o.dynamic ? 'yes' : 'no'
     }
     function num(id) {
@@ -587,6 +593,7 @@
       if (!d) return
       $('interval').value = d.interval
       $('mode').value = d.mode
+      $('delayMs').value = d.delayMs ?? 0
       $('dynamic').value = d.dynamic ? 'yes' : 'no'
       const p = state.products.find((p) => p.id === d.product)
       $('attributes').replaceChildren()
@@ -699,6 +706,7 @@
     $('saveDevice').onclick = task(async () => {
       const data = {
         interval: num('interval'),
+        delayMs: num('delayMs'),
         mode: $('mode').value,
         dynamic: $('dynamic').value === 'yes',
       }
@@ -714,6 +722,7 @@
     $('saveDefaults').onclick = task(async () => {
       const defaults = {
         interval: num('defaultInterval'),
+        delayMs: num('defaultDelay'),
         mode: $('defaultMode').value,
         dynamic: $('defaultDynamic').value === 'yes',
         topicRoot: $('topicRoot').value.trim(),
@@ -798,6 +807,9 @@
         plan.defaults.interval +
         ' 秒 · ' +
         modes[plan.defaults.mode] +
+        ' · 延迟 ' +
+        (plan.defaults.delayMs ?? 0) +
+        ' ms' +
         (plan.addresses
           ? '\n连接地址将更新，关闭远端写入开关。\n' + JSON.stringify(plan.addresses, null, 2)
           : '\n保留本机连接设置。')

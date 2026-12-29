@@ -17,6 +17,7 @@ const files = [
   'package-lock.json',
   'package.json',
   'release-check.js',
+  'regression.js',
   'samples.js',
   'server.js',
   'settings.js',

@@ -5,7 +5,7 @@
 
 **IoT device simulator for MQTT integration testing.** Run virtual devices in a browser, publish telemetry and events, and verify command replies without hardware or a cloud account.
 
-[快速开始](#quick-start) · [测试配置](#分发测试配置) · [English quick start](#english) · [自定义物模型](#models) · [MQTT.js 示例](#mqttjs) · [Docker](#docker) · [常见问题](#faq)
+[快速开始](#quick-start) · [一键回归](#一键回归与控制追踪) · [测试配置](#分发测试配置) · [English quick start](#english) · [自定义物模型](#models) · [MQTT.js 示例](#mqttjs) · [Docker](#docker) · [常见问题](#faq)
 
 硬件还没到，开发和测试也能验证设备控制。以热水器为例，应用下发 45 ℃ 的设定值后，模拟器会自动回复指令、上报新设定值，再逐帧模拟水温变化。你可以分别检查**指令是否送达、设备是否执行、应用是否收到更新**。
 
@@ -45,7 +45,31 @@ Run the [four commands above](#quick-start) and open the [web console](http://12
 
 The device replies on `control/reply` and reports the new setpoint on `post/properties`. Match `data.originMsgId` to the command’s `msgId`. To test your own client, use the [MQTT.js example](#mqttjs) with the built-in broker at `mqtt://127.0.0.1:18883`. To try a custom device, import [fan.json](examples/fan.json) with **导入物模型** (Import model) and create an instance with **创建设备** (Create device).
 
+Click **一键回归** (Regression) and **开始测试** (Run) to check a product with an isolated local broker. Download the JSON report with **下载报告**. Use **控制追踪** (Command trace) to inspect command replies and follow-up telemetry in a live session.
+
 Open [Test settings](http://127.0.0.1:8787/settings) on the computer running Node.js. Edit a single property under **设备参数** and click **保存**. Use **导出配置** to share a device snapshot and **导入配置** to preview it before applying. Connection credentials stay local. Check custom fields and device IDs before sharing.
+
+## 一键回归与控制追踪
+
+选中设备，点击「一键回归」→「开始测试」。原设备不需要上线。测试会按选中产品的模型创建临时设备、独立 MQTT Broker 和测试客户端，结束后释放连接。即使调试台连接了外部 Broker，回归也只在本机运行。
+
+| 检查内容 | 通过条件 |
+| --- | --- |
+| 心跳、属性、事件 | 客户端在对应主题收到模型支持的样例消息 |
+| 正常控制 | 回执关联到原始消息，实际值正确，且收到预期的属性回报 |
+| 重复和冲突 | 同一 ID 重发返回原回执且不重复上报，换成其他指令返回 409 |
+| 过期和未知属性 | 分别返回 408、400，设备状态不变 |
+| 延迟失败、不响应 | 模拟延迟 200 ms 后返回 500，或确认设备收到指令后在 450 ms 观察期内没有回执 |
+
+一次最多检查 10 项。程序选取一个支持的可写属性做控制测试，缺少适用字段或事件时会标为「跳过」。点击「下载报告」可保存 JSON，包含产品 ID、完成时间、各项耗时、结果和原因。它验证本地模拟器的行为，外部平台入库、业务告警和真实硬件仍需单独联调。
+
+### 复现延迟和超时
+
+1. 在热水器调试页把「延迟」设为 `800` 毫秒，选择正常响应，保存策略并上线。在「本地模拟下发」中发送 `{"tempSet":46}`。
+2. 展开「控制追踪」，点击「查看报文」。同一次接收、回执和属性回报共享一个本地追踪 ID。重复发送同一个 `msgId` 也可区分各次尝试。耗时从模拟器收到指令算到生成回执，不包括网络往返。
+3. 将延迟改为 `6000` 毫秒再下发。页面等待 5 秒后提示超时，设备仍可能稍后执行。检查迟到的回执再决定是否重试。设备断开时会取消尚未执行的指令。结束后把延迟调回 0。
+
+追踪统计只覆盖当前分组最近 300 条报文中的所选设备。点击「暂停刷新」可冻结报文快照，此时筛选与导出使用同一份快照，后台仍继续收发。页面在前台每两秒增量读取新日志，产品模型未变时不会重复下载。
 
 ## 分发测试配置
 
@@ -59,9 +83,9 @@ Open [Test settings](http://127.0.0.1:8787/settings) on the computer running Nod
 
 | 页面 | 参数 | 生效范围 |
 | --- | --- | --- |
-| 设备参数 | 属性、上报间隔、固定值或动态模拟、正常或异常响应 | 当前设备。若要保持指定的传感器值，选择「固定值」并保存设备策略 |
+| 设备参数 | 属性、上报间隔、固定值或动态模拟、响应模式、延迟（0–30000 ms） | 当前设备。若要保持指定的传感器值，选择「固定值」并保存设备策略 |
 | 模拟策略 | 心跳间隔、主题前缀 | 两地共用。修改主题前缀前先下线所有设备 |
-| 模拟策略 | 默认上报间隔、变化方式、响应策略 | 只影响之后创建的设备 |
+| 模拟策略 | 默认上报间隔、变化方式、响应策略、响应延迟 | 只影响之后创建的设备 |
 | 连接设置 | MQTT 地址、客户端 ID 模板、中台 API、控制目标和凭据 | 当前服务。修改 MQTT 连接参数前先下线所有设备 |
 
 ### 把测试场景交给同事
@@ -204,8 +228,8 @@ main().catch(error => { console.error(error.message); process.exitCode = 1 })
 
 | 命令 | 验证范围 |
 | --- | --- |
-| npm test | 配置跨实例导入、凭据隔离、回滚、模型演进、注册激活替身、真实本地 MQTT、异常与重复指令、批量操作、关阀回读 |
-| npm run test:ui | 浏览器端到端测试，覆盖逐项保存、下载及重新导入。Windows 使用 Edge，其他系统可先执行 node node_modules/playwright-core/cli.js install chromium |
+| npm test | 回归隔离、增量同步、跨设备并行、断线取消、配置导入、凭据隔离、回滚、模型演进、注册激活替身、真实本地 MQTT、异常与重复指令、批量操作、关阀回读 |
+| npm run test:ui | 浏览器端到端测试，覆盖回归报告下载、追踪筛选、暂停导出、逐项保存和配置导入。Windows 使用 Edge，其他系统可先执行 node node_modules/playwright-core/cli.js install chromium |
 | npm run test:live | 可选。只读同步远端产品。配置 IOT_SIM_DEVICE 后读取设备并在本地 Broker 验证属性，不向远端发报 |
 | npm run release:check | 核对发布清单、常见敏感信息和 Git 已跟踪文件 |
 | npm run bundle | 在 dist 下生成清单限定的源码压缩包，Windows 为 zip，其他系统为 tar.gz |

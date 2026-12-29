@@ -423,6 +423,85 @@
     [hidden] {
       display: none !important;
     }
+    #checks {
+      width: 660px;
+      max-height: 88vh;
+      overflow: auto;
+    }
+    #checkRows,
+    .traces {
+      max-height: 42vh;
+      overflow: auto;
+    }
+    .result,
+    .trace {
+      display: grid;
+      grid-template-columns: 70px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 4px;
+      border-bottom: 1px solid #e5edf4;
+      overflow-wrap: anywhere;
+    }
+    .result em,
+    .trace b {
+      font-style: normal;
+      font-size: 12px;
+      text-align: center;
+      padding: 4px 6px;
+      border-radius: 6px;
+      color: #007563;
+      background: #e2f6ee;
+    }
+    .result.fail em,
+    .trace.bad b {
+      color: #a3342b;
+      background: #fff0ed;
+    }
+    .result.skip em,
+    .trace.wait b {
+      color: #88621c;
+      background: #fff5da;
+    }
+    .trace button {
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    #checkInfo {
+      padding: 12px;
+      border-radius: 8px;
+      background: #edf6fa;
+      margin: 12px 0;
+    }
+    #traceSummary {
+      color: #0b716a;
+    }
+    #traceBox {
+      background: #f6fafb;
+      padding: 9px 12px;
+      border-radius: 7px;
+    }
+    #delayMs {
+      width: 88px;
+    }
+    #checks footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 15px;
+    }
+    @media (max-width: 550px) {
+      .result,
+      .trace {
+        grid-template-columns: 56px minmax(0, 1fr);
+        gap: 6px;
+      }
+      .result > small,
+      .trace button {
+        grid-column: 2;
+      }
+    }
   </style>
   <header>
     <i>⌁</i><b>IoT Lab</b> / 设备模拟器 <span class="push" id="env"></span
@@ -478,8 +557,8 @@
           <article>
             <div class="row">
               <h3 id="title"></h3>
-              <span id="status"></span><button class="push primary" id="toggle"></button
-              ><button id="remove">移除</button>
+              <span id="status"></span><button class="push" id="checkBtn">一键回归</button
+              ><button class="primary" id="toggle"></button><button id="remove">移除</button>
             </div>
             <div id="cards"></div>
             <div id="trend" hidden>
@@ -508,7 +587,16 @@
                 <option value="ok">正常响应</option>
                 <option value="fail">模拟失败</option>
                 <option value="silent">不响应</option></select
-              ><button id="config">保存策略</button><button id="step">模拟下一帧</button>
+              >延迟
+              <input
+                id="delayMs"
+                type="number"
+                min="0"
+                max="30000"
+                aria-label="响应延迟毫秒"
+                title="延迟执行控制指令。超过 5 秒可能产生迟到的回执。"
+              />
+              ms <button id="config">保存策略</button><button id="step">模拟下一帧</button>
             </div>
             <div id="cases"></div>
             <details id="connection">
@@ -547,6 +635,10 @@
               <small>最新在前 · 点击展开</small><button id="download">导出 JSON</button
               ><button id="pause" class="push">暂停刷新</button>
             </div>
+            <details id="traceBox">
+              <summary id="traceSummary">控制追踪</summary>
+              <div class="traces" id="traceList"></div>
+            </details>
             <div id="filters" class="tools">
               <select id="direction" aria-label="报文方向">
                 <option value="">全部报文</option>
@@ -562,6 +654,22 @@
       </section>
     </div>
   </main>
+  <dialog id="checks">
+    <div class="row">
+      <h2>本地回归测试</h2>
+      <button class="push" id="closeChecks">关闭</button>
+    </div>
+    <p>
+      使用所选产品的物模型创建临时设备和独立 MQTT
+      Broker。原设备无需上线，测试不会修改其参数或发送到外部平台。
+    </p>
+    <div id="checkInfo" role="status"></div>
+    <div id="checkRows"></div>
+    <footer>
+      <button id="reportDownload" disabled>下载报告</button
+      ><button class="primary" id="runChecks">开始测试</button>
+    </footer>
+  </dialog>
   <dialog id="access">
     <form method="dialog">
       <label>访问码<input id="keyInput" type="password" autocomplete="off" /></label
@@ -592,6 +700,7 @@
       device,
       selected,
       paused = false,
+      frozenLogs = null,
       version = 0
     async function call(op, args = {}) {
       const r = await fetch('/api', {
@@ -620,7 +729,8 @@
           $('search').value = $('statusFilter').value = ''
         }
         if (op === 'sync' || op === 'import') device = null
-        document.querySelectorAll('dialog').forEach((x) => x.close())
+        if (op === 'create' || op === 'import')
+          document.querySelectorAll('dialog[open]').forEach((x) => x.close())
         $('note').textContent = result.message || ''
         $('note').className = result.errors?.length ? '' : 'good'
         await refresh()
@@ -655,6 +765,14 @@
       $('match').textContent = rows.length + ' 台'
       for (const key of chosen) if (!state.devices.some((x) => x.id === key)) chosen.delete(key)
       updateBatch()
+      const names = new Map(state.products.map((p) => [p.id, p.name]))
+      const signature = JSON.stringify([
+        selected,
+        $('batchBar').hidden,
+        rows.map((d) => [d.id, d.status, d.product, names.get(d.product), chosen.has(d.id)]),
+      ])
+      if ($('list').signature === signature) return
+      $('list').signature = signature
       $('list').replaceChildren()
       for (const d of rows) {
         const b = document.createElement('button'),
@@ -663,7 +781,7 @@
         s.textContent = d.status
         s.className = d.status === '在线' ? 'online' : ''
         p.textContent = d.id + ' · ' + d.product
-        b.append(s, state.products.find((x) => x.id === d.product)?.name || d.product, p)
+        b.append(s, names.get(d.product) || d.product, p)
         if (selected === d.id) b.className = 'selected'
         b.onclick = () => {
           selected = d.id
@@ -679,6 +797,7 @@
           box.onchange = () => {
             if (box.checked) chosen.add(d.id)
             else chosen.delete(d.id)
+            $('list').signature = null
             updateBatch()
           }
           row.append(box)
@@ -720,6 +839,7 @@
         data: { action },
         mode: $('mode').value,
         interval: +$('interval').value,
+        delayMs: +$('delayMs').value,
         dynamic: $('dynamic').value === 'yes',
       })
     }
@@ -795,7 +915,7 @@
     }
     function trend() {
       const k = $('metric').value
-      const a = state.logs
+      const a = (frozenLogs ?? state.logs)
         .filter((x) => x.id === selected && x.dir === '发送' && x.topic.endsWith('post/properties'))
         .map((x) => x.body.data.find((f) => f.k === k)?.v)
         .filter(Number.isFinite)
@@ -830,13 +950,17 @@
         products.length +
         ' 个产品'
       const next = devices.find((d) => d.id === selected) || devices[0],
-        changed = device?.id !== next?.id
+        changed = device?.id !== next?.id || device?.product !== next?.product
       device = next
       selected = next?.id
       drawList()
       $('empty').hidden = !!device
       $('work').hidden = !device
       if (!device) return
+      if (changed) {
+        frozenLogs = paused ? state.logs : null
+        $('feed').sig = null
+      }
       const p = products.find((x) => x.id === device.product)
       $('title').textContent = p.name + ' / ' + selected
       $('status').textContent = device.status
@@ -930,6 +1054,7 @@
       $('op').options[2].disabled = external && state.controlDevice !== selected
       if (changed) {
         $('interval').value = device.interval
+        $('delayMs').value = device.delayMs ?? 0
         $('mode').value = device.mode
         $('op').value = 'report'
         $('event').replaceChildren(...p.events.map((x) => new Option(x, x)))
@@ -947,12 +1072,13 @@
         )
         if (important) $('metric').value = important.id
       }
+      renderTraces()
       if (paused && !changed && $('feed').sig) return
       trend()
       const feed = $('feed'),
         rows = filteredLogs()
       $('hits').textContent = rows.length + ' 条'
-      const feedSig = selected + JSON.stringify(rows[0]) + rows.length
+      const feedSig = selected + ':' + rows.map((x) => x.seq).join(',')
       if (feed.sig === feedSig) return
       const opened = new Set([...feed.querySelectorAll('details[open]')].map((x) => x.dataset.key))
       feed.sig = feedSig
@@ -966,12 +1092,13 @@
           sum = document.createElement('summary'),
           b = document.createElement('b'),
           pre = document.createElement('pre')
-        el.dataset.key = x.time + x.topic
+        el.dataset.key = x.seq
         el.open = opened.has(el.dataset.key)
         el.className = 'log'
         b.textContent = x.dir
         b.className = x.dir === '接收' ? 'in' : x.dir === '发送' ? '' : 'err'
         sum.append(new Date(x.time).toLocaleTimeString(), b, x.topic)
+        if (x.elapsedMs != null) sum.append(' · ' + x.elapsedMs + ' ms')
         pre.textContent = pretty(x.body)
         el.append(sum, pre)
         const op = x.topic.endsWith('/post/properties')
@@ -1007,14 +1134,172 @@
         feed.append(el)
       }
     }
+    function renderTraces() {
+      const rows = (frozenLogs ?? state.logs).filter((x) => x.id === selected && x.traceId)
+      const commands = rows.filter((x) => x.dir === '接收')
+      const replies = new Map(
+        rows.filter((x) => x.topic.endsWith('/control/reply')).map((x) => [x.traceId, x]),
+      )
+      const reports = new Set(
+        rows
+          .filter((x) => x.topic.endsWith('/post/properties') && x.dir === '发送')
+          .map((x) => x.traceId),
+      )
+      const cancelled = new Set(rows.filter((x) => x.cancelled).map((x) => x.traceId))
+      const matched = commands.filter((x) => replies.get(x.traceId)?.dir === '发送')
+      const success = matched.filter((x) => replies.get(x.traceId).body.data.code === 200)
+      const mean = matched.length
+        ? Math.round(matched.reduce((n, x) => n + replies.get(x.traceId).elapsedMs, 0) / matched.length)
+        : 0
+      $('traceSummary').textContent =
+        '控制追踪 · ' +
+        (commands.length
+          ? commands.length +
+            ' 条下发 · ' +
+            success.length +
+            ' 成功 · ' +
+            (matched.length - success.length) +
+            ' 失败 · ' +
+            (commands.length - matched.length) +
+            ' 未回执' +
+            (matched.length ? ' · 平均响应 ' + mean + ' ms' : '')
+          : '等待控制指令')
+      const list = $('traceList')
+      const signature = JSON.stringify([
+        selected,
+        paused,
+        rows.map((x) => x.seq),
+        commands.filter((cmd) => Date.now() - cmd.time > 5000).length,
+      ])
+      if (list.signature === signature) return
+      list.signature = signature
+      list.replaceChildren()
+      for (const cmd of commands) {
+        const r = replies.get(cmd.traceId),
+          code = r?.body?.data?.code
+        const row = document.createElement('div'),
+          badge = document.createElement('b'),
+          info = document.createElement('div'),
+          sub = document.createElement('small'),
+          filter = document.createElement('button')
+        const result = cancelled.has(cmd.traceId)
+          ? '已取消'
+          : r?.dir === '失败'
+            ? '发送失败'
+            : code === 200
+              ? r.duplicate
+                ? '重复'
+                : r.elapsedMs > 5000
+                  ? '迟到'
+                  : '成功'
+              : code
+                ? String(code)
+                : cmd.mode === 'silent'
+                  ? '不响应'
+                  : paused
+                    ? '未回执'
+                    : Date.now() - cmd.time > 5000
+                      ? '超时'
+                      : '等待'
+        badge.textContent = result
+        row.className =
+          'trace ' +
+          (result === '成功' || result === '重复'
+            ? ''
+            : result === '等待' || result === '未回执'
+              ? 'wait'
+              : 'bad')
+        const names = Array.isArray(cmd.body?.data)
+          ? cmd.body.data.map((f) => f?.k).join(', ')
+          : '格式错误'
+        info.textContent =
+          new Date(cmd.time).toLocaleTimeString() +
+          ' · ' +
+          names +
+          (r ? ' · ' + r.elapsedMs + ' ms' : '') +
+          (reports.has(cmd.traceId) ? ' · 已上报' : '')
+        sub.textContent = cmd.body?.msgId ?? '缺少消息 ID'
+        info.append(sub)
+        filter.textContent = '查看报文'
+        filter.onclick = () => {
+          $('findLog').value = cmd.traceId
+          $('direction').value = ''
+          $('findLog').oninput()
+          $('feed').scrollIntoView({ block: 'nearest' })
+        }
+        row.append(badge, info, filter)
+        list.append(row)
+      }
+    }
+    let lastReport,
+      testing = false
+    $('checkBtn').onclick = () => {
+      if (!testing && lastReport?.product !== device.product) {
+        lastReport = null
+        $('checkInfo').textContent =
+          '产品 ' +
+          device.product +
+          ' · 核验心跳、属性、事件、控制回执和异常响应。只读设备会跳过需要写入的项目。'
+        $('checkRows').replaceChildren()
+        $('reportDownload').disabled = true
+      }
+      $('checks').showModal()
+    }
+    $('closeChecks').onclick = () => $('checks').close()
+    $('runChecks').onclick = async () => {
+      if (testing) return
+      testing = true
+      $('runChecks').disabled = $('reportDownload').disabled = true
+      $('checkRows').replaceChildren()
+      $('checkInfo').textContent = '正在运行 ' + device.product + ' 的独立 MQTT 测试…'
+      try {
+        const result = await call('regression')
+        lastReport = result
+        const count = (s) => result.rows.filter((x) => x.status === s).length
+        $('checkInfo').textContent =
+          result.product +
+          ' · ' +
+          count('pass') +
+          ' 项通过 · ' +
+          count('fail') +
+          ' 项失败 · ' +
+          count('skip') +
+          ' 项跳过'
+        for (const item of result.rows) {
+          const row = document.createElement('div'),
+            tag = document.createElement('em'),
+            info = document.createElement('div'),
+            detail = document.createElement('small'),
+            elapsed = document.createElement('small')
+          row.className = 'result ' + item.status
+          tag.textContent = { pass: '通过', fail: '失败', skip: '跳过' }[item.status]
+          info.textContent = item.name
+          detail.textContent = item.detail
+          info.append(detail)
+          elapsed.textContent = item.ms == null ? '' : item.ms + ' ms'
+          row.append(tag, info, elapsed)
+          $('checkRows').append(row)
+        }
+        $('reportDownload').disabled = false
+      } catch (e) {
+        $('checkInfo').textContent = e.message
+      } finally {
+        testing = false
+        $('runChecks').disabled = false
+      }
+    }
+    $('reportDownload').onclick = () => downloadJson(lastReport.product + '-regression.json', lastReport)
     function filteredLogs() {
       const dir = $('direction').value,
         q = $('findLog').value.trim().toLowerCase()
-      return (state?.logs || []).filter(
+      return (frozenLogs ?? state?.logs ?? []).filter(
         (x) =>
           x.id === selected &&
           (!dir || dir === x.dir || (dir === '异常' && x.dir === '失败')) &&
-          (!q || (x.topic + JSON.stringify(x.body)).toLowerCase().includes(q)),
+          (!q ||
+            (x.topic + JSON.stringify(x.body) + (x.traceId || '') + (x.commandId || ''))
+              .toLowerCase()
+              .includes(q)),
       )
     }
     $('findLog').oninput = $('direction').onchange = () => {
@@ -1033,8 +1318,15 @@
     async function refresh() {
       const n = ++version
       try {
-        const j = await call('state')
+        const previous = state
+        const j = await call('state', { cursor: previous?.cursor })
         if (n === version) {
+          if (j.incremental) {
+            if (!j.products) j.products = previous.products
+            else device = null
+            j.logs = j.logs.concat(previous.logs).slice(0, 300)
+          } else device = null
+          if (previous && previous.topicRoot !== j.topicRoot) device = null
           state = j
           draw()
         }
@@ -1046,9 +1338,10 @@
       chosen.clear()
       $('search').value = $('statusFilter').value = $('findLog').value = $('direction').value = ''
       $('note').textContent = ''
-      selected = device = state = null
+      selected = device = state = frozenLogs = null
       $('work').hidden = true
       $('list').replaceChildren()
+      $('list').signature = null
       refresh()
     }
     $('search').oninput = $('statusFilter').onchange = drawList
@@ -1060,9 +1353,10 @@
       if ($('access').returnValue !== 'ok') return
       sessionStorage.keyCode = $('keyInput').value
       $('keyInput').value = ''
-      state = device = selected = null
+      state = device = selected = frozenLogs = null
       chosen.clear()
       $('list').replaceChildren()
+      $('list').signature = null
       $('work').hidden = true
       $('note').textContent = ''
       refresh()
@@ -1110,6 +1404,7 @@
       run('config', {
         dynamic: $('dynamic').value === 'yes',
         interval: +$('interval').value,
+        delayMs: +$('delayMs').value,
         mode: $('mode').value,
       })
     $('op').onchange = $('event').onchange = $('reset').onclick = reset
@@ -1126,15 +1421,17 @@
         fail(e)
       }
     }
-    $('download').onclick = () => {
+    function downloadJson(name, data) {
       const a = document.createElement('a')
-      a.href = URL.createObjectURL(new Blob([pretty(filteredLogs())], { type: 'application/json' }))
-      a.download = selected + '-messages.json'
+      a.href = URL.createObjectURL(new Blob([pretty(data)], { type: 'application/json' }))
+      a.download = name
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     }
+    $('download').onclick = () => downloadJson(selected + '-messages.json', filteredLogs())
     $('pause').onclick = () => {
       paused = !paused
+      frozenLogs = paused ? state.logs : null
       $('pause').textContent = paused ? '继续刷新' : '暂停刷新'
       if (!paused && device) draw()
     }
@@ -1144,6 +1441,11 @@
       selected = back.get('id')
     }
     refresh()
-    setInterval(refresh, 2000)
+    setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 2000)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refresh()
+    })
   </script>
 </html>

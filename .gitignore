@@ -15,6 +15,7 @@ data/
 private/
 preview.png
 dist-settings-preview.png
+dist-regression-preview.png
 node_modules/
 dist/
 coverage/
