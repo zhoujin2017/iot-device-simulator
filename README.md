@@ -1,39 +1,115 @@
-# IoT Lab · 设备模拟器
+# IoT Lab · MQTT 设备模拟器
 
-在硬件到货前，用浏览器模拟设备上线、上报、故障与控制回执。默认启动本地 MQTT Broker，无需云账号。示例包括热水器、壁挂炉、智能水阀、水浸传感器、门磁、烟感、人体感应器、紧急按钮、燃气报警器、温湿度计、水表和调光灯。
+[![Simulator tests](https://github.com/zhoujin2017/iot-device-simulator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/zhoujin2017/iot-device-simulator/actions/workflows/test.yml)
+[![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-267443)](package.json)
 
-![使用示例物模型的调试页面](docs/demo.png)
+**IoT device simulator for MQTT integration testing.** Run virtual devices in a browser, publish telemetry and events, and verify command replies without hardware or a cloud account.
 
-## 快速开始
+[快速开始](#quick-start) · [English quick start](#english) · [自定义物模型](#models) · [MQTT.js 示例](#mqttjs) · [Docker](#docker) · [常见问题](#faq)
 
-安装 Node.js 22.16 或更高版本，在项目目录运行以下命令。Windows 也可双击 start.cmd。
+硬件还没到，开发和测试也能验证设备控制。以热水器为例，应用下发 45 ℃ 的设定值后，模拟器会自动回复指令、上报新设定值，再逐帧模拟水温变化。你可以分别检查**指令是否送达、设备是否执行、应用是否收到更新**。
+
+## 快速开始 <a id="quick-start"></a>
+
+需要 **Node.js 22.16+** 和 npm。默认模式自带本地 MQTT Broker，无需配置 `.env`。
 
 ```sh
+git clone https://github.com/zhoujin2017/iot-device-simulator.git
+cd iot-device-simulator
 npm ci
 npm start
 ```
 
-打开 [本地控制台](http://127.0.0.1:8787)。首次运行无需 .env。页面底部的报文记录可展开查看完整 JSON。
+打开 [http://127.0.0.1:8787](http://127.0.0.1:8787)。Windows 用户也可以[下载源码 ZIP](https://github.com/zhoujin2017/iot-device-simulator/archive/refs/heads/main.zip)，解压后双击 `start.cmd`。
 
-### 用热水器试一次完整控制
+1. 在「深圳」选择热水器 `SZ-DEMO-001`，点击「上线」，等到报文记录出现 `heartbeat`。
+2. 选择「本地模拟下发」，输入 `{"tempSet":45}`，点击「发送报文」。
+3. 在报文记录中找到下列三条消息。点击「模拟下一帧」可立即观察出水温度变化，默认每 10 秒自动上报一次。
 
-1. 选择深圳的热水器 SZ-DEMO-001，点击「上线」。等待状态变成在线，查看 heartbeat。
-2. 选择「本地模拟下发」，输入 `{"tempSet":45}`，点击「发送报文」。独立客户端会向 Broker 发布控制指令，订阅设备的回执和属性。
-3. 查看 control/set 的 msgId 与 control/reply 的 originMsgId 是否一致，确认 post/properties 里 tempSet 为 45。可按消息 ID 检索，也可导出当前筛选结果。
-4. 点击「模拟下一帧」或等待自动上报，观察出水温度每帧最多变化 2 ℃。选择「停止用水」并发送，温度会逐步回落。
-5. 改为「模拟失败」或「不响应」并保存策略，重新下发。前者返回 500，后者触发超时。测完记得恢复正常响应。
+| 消息 | 应看到的结果 |
+| --- | --- |
+| `control/set` | 指令中包含 `k: "tempSet"` 和 `v: 45` |
+| `control/reply` | `data.code` 为 `200`，`data.originMsgId` 与下发的 `msgId` 一致 |
+| `post/properties` | 先上报设定值 45，后续帧中 `outTemp` 每次最多变化 2 ℃，逐步接近目标 |
 
-### 使用自己的模型
+<details>
+<summary>查看控制台截图 · 属性卡片、实时趋势和报文记录</summary>
 
-- 点击「导入物模型」，选择 [风扇 JSON](examples/fan.json) 或自己的 JSON。支持单个产品、产品数组、带字符串 metadata 的产品对象。单个产品可在界面补充产品 ID 和名称。导入同 ID 模型会覆盖模型定义，已有设备保留原属性值。字段变化后可创建新实例。
-- 在「创建设备」选择产品。单台填写完整设备 ID，批量会在前缀后追加 -001 等序号，单次最多 100 台。新设备初始为离线，自动上报默认关闭。
-- 按产品名或设备 ID 搜索，点「批量操作」选择设备，可同时上下线、演进一帧或应用当前编辑区的间隔和响应策略。全选结果最多取前 100 台。切换城市不会关闭另一地的连接。
-- 「事件上报」按模型填充事件样例，也支持自定义事件。场景和历史报文只填入编辑器，发送时才生成新消息。历史控制指令只允许在本地载入。
-- 深圳、武汉为两个共享工作分组，设备 ID 全局唯一。每组最多保留 300 条内存日志。重启后设备离线，日志清空，配置及手动操作保存到本机 JSON。动态变化不会逐帧落盘。同一状态文件只供一个进程使用。
+![热水器的设定温度、实际出水温度曲线、控制策略和 MQTT 日志](docs/demo.png)
+
+</details>
+
+## English quick start <a id="english"></a>
+
+Run the [four commands above](#quick-start) and open the [web console](http://127.0.0.1:8787). The UI labels are in Chinese. Select `SZ-DEMO-001` and click **上线** (Connect). Choose **本地模拟下发** (Send local command), enter `{"tempSet":45}`, then click **发送报文** (Send).
+
+The device replies on `control/reply` and reports the new setpoint on `post/properties`. Match `data.originMsgId` to the command’s `msgId`. To test your own client, use the [MQTT.js example](#mqttjs) with the built-in broker at `mqtt://127.0.0.1:18883`. To try a custom device, import [fan.json](examples/fan.json) with **导入物模型** (Import model) and create an instance with **创建设备** (Create device).
+
+## 常用测试场景
+
+| 测试目标 | 操作 | 观察点 |
+| --- | --- | --- |
+| 验证失败与超时 | 切换为「模拟失败」或「不响应」，保存策略后下发新指令 | 前者返回 500，后者不发回执。完成后切回「正常响应」 |
+| 验证水阀关闭 | 让智能水阀上线，发送本地控制 `{"power":0}` | 回执成功，属性上报中 `status` 与 `valveLvl` 都变为 0 |
+| 验证设备告警 | 选择水浸传感器，发送「发生水浸」预填属性，再单独发送「事件上报」 | 分别检查属性变化与事件消息，避免把两者混为一次上报 |
+| 复现历史报文 | 按主题、消息 ID 或正文筛选，展开后点击「载入编辑器」 | 确认后手动发送，新报文使用新的消息 ID。可导出筛选结果 |
+| 验证多设备行为 | 按产品或设备 ID 筛选，使用「批量操作」 | 最多选 100 台，上下线、上报下一帧或统一应用当前策略 |
+
+## 自定义物模型 <a id="models"></a>
+
+[内置 12 个示例产品](samples.js)涵盖热水器、壁挂炉、智能水阀、水浸传感器、门磁、烟感、人体感应器、紧急按钮、燃气报警器、温湿度计、水表和调光灯。动态变化规则见 [engine.js](engine.js)。
+
+1. 点击「导入物模型」，选择 [examples/fan.json](examples/fan.json)。其中 `speed` 是可写整数，取值范围为 1–5，`stalled` 表示扇叶受阻。
+2. 点击「创建设备」，选「风扇 / lab-fan」，填写设备 ID `fan-01`。新建设备默认为离线，自动上报间隔为 0。上线后可设置间隔并保存策略。
+3. 用「本地模拟下发」发送 `{"speed":3}`，再发送 `{"speed":6}`，对比成功回执和越界错误。切换到「事件上报」可编辑并发送 `stalled`。
+
+支持导入单个产品、产品数组或包含字符串 `metadata` 的产品。单个产品可在界面补充 ID 和名称。同 ID 导入会覆盖模型定义，已有实例保留原属性值。修改字段结构后建议新建设备。
+
+批量创建会在前缀后追加 `-001` 等序号。深圳和武汉是两个共享分组，设备 ID 全局唯一，切换分组不会断开连接。每组保留最近 300 条内存日志。重启后设备离线、日志清空，配置和手动操作保存在本机 JSON，动态变化不逐帧落盘。
+
+## MQTT.js 示例 <a id="mqttjs"></a>
+
+先按[快速开始](#quick-start)用 Node.js 启动服务并让热水器上线。将以下代码保存为项目根目录的 `try-mqtt.cjs`，在另一个终端运行 `node try-mqtt.cjs`。项目已包含 MQTT.js 依赖。
+
+```js
+const mqtt = require('mqtt')
+const root = 'yph/waterHtr/SZ-DEMO-001/'
+const msgId = crypto.randomUUID()
+
+async function main() {
+  const client = await mqtt.connectAsync('mqtt://127.0.0.1:18883', {
+    reconnectPeriod: 0, connectTimeout: 5000
+  })
+  try {
+    const reply = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('No matching reply in 5s')), 5000)
+      client.on('message', (_, payload) => {
+        const { data } = JSON.parse(payload.toString())
+        if (data?.originMsgId !== msgId) return
+        clearTimeout(timer)
+        resolve(data)
+      })
+    })
+    const send = async () => {
+      await client.subscribeAsync(root + 'control/reply', { qos: 1 })
+      const command = { ver: '1.0', msgId, ts: Date.now(), data: [{ k: 'tempSet', v: 45 }] }
+      await client.publishAsync(root + 'control/set', JSON.stringify(command), { qos: 1 })
+    }
+    const [result] = await Promise.all([reply, send()])
+    console.log(result)
+    if (result.code !== 200) process.exitCode = 1
+  } finally {
+    client.end(true)
+  }
+}
+main().catch(error => { console.error(error.message); process.exitCode = 1 })
+```
+
+也可以在 MQTTX 等客户端订阅 `yph/waterHtr/SZ-DEMO-001/#`，查看完整的上下行消息。
 
 ## MQTT 约定
 
-本地 Broker 默认监听 `mqtt://127.0.0.1:18883`，仅供本机测试，无认证。可在其他本机客户端订阅 `yph/waterHtr/SZ-DEMO-001/#`。外部 Broker 需要实现相同的主题约定和 JSON 格式。设备主题由前缀、产品 ID、设备 ID 和以下后缀组成。
+本地 Broker 默认监听 `mqtt://127.0.0.1:18883`，仅供本机测试，无认证。可在其他本机客户端订阅 `yph/waterHtr/SZ-DEMO-001/#`。使用外部 Broker 时，对接应用需遵循相同的主题和 JSON 约定。设备主题由前缀、产品 ID、设备 ID 和以下后缀组成。
 
 | 主题后缀 | 方向 | data |
 | --- | --- | --- |
@@ -77,7 +153,19 @@ npm start
 
 ## Docker
 
-为 .env 设置 SIM_KEY，运行 `docker compose up --build -d`，访问本地控制台后点击「访问码」。默认 Compose 只向宿主机开放本地 Web 端口，内置 Broker 仅在容器内访问，状态保存在命名卷。Compose 只传入 SIM_KEY，外部中台配置需自行在 compose.yaml 声明环境变量及只读挂载。
+在项目目录的 `.env` 中设置非空随机访问码 `SIM_KEY`，运行 `docker compose up --build -d`，访问本地控制台后点击「访问码」。默认 Compose 只向宿主机开放本地 Web 端口，内置 Broker 仅在容器内访问，状态保存在命名卷。Compose 只传入 SIM_KEY，外部中台配置需自行在 compose.yaml 声明环境变量及只读挂载。
+
+## 常见问题 <a id="faq"></a>
+
+| 现象 | 检查方法 |
+| --- | --- |
+| 启动出现 `EADDRINUSE` | 检查 Web 端口 8787 和 MQTT 端口 18883 是否被占用。在 `.env` 调整 `PORT` 或 `LOCAL_PORT` 后重启，并同步调整客户端地址 |
+| 页面正常，控制没有回执 | 确认设备在线、已保存正常响应策略、主题大小写一致。先订阅再发布，使用新的 `msgId`，关闭保留消息选项 |
+| Docker 页面可用，宿主机连接 18883 失败 | 默认 Compose 仅映射 Web 端口。需要从宿主机使用 MQTT 客户端时，请用上方 Node.js 方式启动 |
+| 修改 `MODEL_FILE` 后仍是旧模型 | 已有状态文件优先。可通过页面重新导入，或停止服务后为 `STATE` 指定新的文件路径 |
+| 「同步中台产品」不可点击 | 先配置 `IOT_API` 和 `IOT_TOKEN` 并重启。本地示例无需同步 |
+
+
 
 ## 开发和发布
 
@@ -89,4 +177,4 @@ npm start
 | npm run release:check | 核对发布清单、常见敏感信息和 Git 已跟踪文件 |
 | npm run bundle | 在 dist 下生成清单限定的源码压缩包，Windows 为 zip，其他系统为 tar.gz |
 
-GitHub Actions 运行本地测试，不需要真实令牌。上传前检查清单和示例截图，避免将真实模型、日志、账号、内部地址或自定义状态文件带入公开仓库。建议从发布包解压目录创建仓库。项目未指定开源许可证，公开分发前请确认授权和许可方式。
+[GitHub Actions](https://github.com/zhoujin2017/iot-device-simulator/actions/workflows/test.yml) 在本地模拟环境中运行测试，不需要云端令牌。提交问题时请附上 Node.js 版本、操作系统、复现步骤和脱敏后的报文。请勿上传真实模型、设备账号、令牌或内部地址。
