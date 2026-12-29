@@ -9,10 +9,12 @@
 *mqtt-accounts*
 models.json
 state*.json*
+*.iot-config.json
 *.log
 data/
 private/
 preview.png
+dist-settings-preview.png
 node_modules/
 dist/
 coverage/

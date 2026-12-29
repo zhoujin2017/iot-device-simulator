@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && mkdir /app/data && chown node:node /app/data
-COPY index.html server.js engine.js samples.js ./
+COPY index.html server.js engine.js samples.js settings.js settings.html ./
 USER node
 ENV STATE=/app/data/state.json SIM_HOST=0.0.0.0
 EXPOSE 8787

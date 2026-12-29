@@ -2,13 +2,13 @@ const fs = require('node:fs'),
   http = require('node:http'),
   net = require('node:net')
 const mqtt = require('mqtt'),
-  env = process.env
+  env = { ...process.env }
 const file =
   env.STATE || (env.MQTT_URL || env.IOT_REGISTER === '1' ? 'state-testenv.json' : 'state.json')
 const { defaults, accepts, simulate } = require('./engine')
 fs.mkdirSync(require('node:path').dirname(file), { recursive: true })
-const save = () => {
-  fs.writeFileSync(file + '.tmp', JSON.stringify(db))
+const save = (state = db) => {
+  fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 })
   fs.renameSync(file + '.tmp', file)
 }
 const sessions = new Map(),
@@ -100,6 +100,7 @@ function city(site) {
   return { products, devices }
 }
 const db = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : { SZ: city('SZ'), WH: city('WH') }
+const settings = require('./settings')({ db, env, product, sessions, write: save, changeBroker, stop })
 const model = (d) => db[d.site].products.find((p) => p.id === d.product)
 async function api(path, body, method = body ? 'POST' : 'GET') {
   check(env.IOT_API && env.IOT_TOKEN, '请配置 IOT_API 和 IOT_TOKEN')
@@ -110,7 +111,7 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
     redirect: 'error',
     signal: AbortSignal.timeout(12000),
   })
-  check(r.status !== 401, '中台登录已失效（401），请更新 IOT_TOKEN 后重启')
+  check(r.status !== 401, '中台登录已失效（401），请在配置页更新令牌')
   const raw = await r.text(),
     j = raw ? JSON.parse(raw) : {}
   check(
@@ -119,9 +120,11 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
   )
   return j.result ?? j
 }
-const topicRoot = env.TOPIC_ROOT || 'yph'
-check(/^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*$/.test(topicRoot), 'TOPIC_ROOT 必须是有效的 MQTT 主题前缀')
-const base = (d) => topicRoot + '/' + d.product + '/' + d.id + '/'
+check(
+  /^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*$/.test(settings.current().topicRoot),
+  'TOPIC_ROOT 必须是有效的 MQTT 主题前缀',
+)
+const base = (d) => settings.current().topicRoot + '/' + d.product + '/' + d.id + '/'
 const packet = (data) => ({ ver: '1.0', msgId: crypto.randomUUID(), ts: Date.now(), data })
 function log(d, dir, path, body) {
   const list = logs[d.site]
@@ -389,7 +392,7 @@ setInterval(() => {
   for (const [d, s] of sessions)
     if (s.ready) {
       const now = Date.now()
-      if (now - s.beat >= 60000) {
+      if (now - s.beat >= settings.current().heartbeat * 1000) {
         send(d, 'heartbeat', { status: '1', rssi: -52 })
         s.beat = now
       }
@@ -414,7 +417,7 @@ async function action(
         status: sessions.get(x)?.ready ? '在线' : sessions.has(x) ? '连接中' : '离线',
       })),
       logs: logs[site],
-      topicRoot,
+      topicRoot: settings.current().topicRoot,
       external: !!env.MQTT_URL,
       controlDevice: env.IOT_CONTROL === '1' ? env.IOT_SIM_DEVICE : undefined,
       localPort: env.MQTT_URL ? undefined : Number(new URL(url).port),
@@ -493,7 +496,7 @@ async function action(
       valid(prefix) && prefix.length + (count > 1 ? 4 : 0) <= 80,
       '设备 ID 仅支持字母、数字、下划线和短横线，最长 80 位',
     )
-    const existing = new Set(Object.values(db).flatMap((x) => x.devices.map((y) => y.id)))
+    const existing = new Set([db.SZ, db.WH].flatMap((x) => x.devices.map((y) => y.id)))
     for (let i = 1; i <= count; i++) {
       const key = prefix + (count === 1 ? '' : '-' + String(i).padStart(3, '0'))
       check(!existing.has(key), '设备 ID 重复 ' + key)
@@ -501,7 +504,7 @@ async function action(
     for (let i = 1; i <= count; i++) {
       const key = prefix + (count === 1 ? '' : '-' + String(i).padStart(3, '0'))
       check(
-        valid(key) && !Object.values(db).some((x) => x.devices.some((y) => y.id === key)),
+        valid(key) && ![db.SZ, db.WH].some((x) => x.devices.some((y) => y.id === key)),
         '设备 ID 重复或无效 ' + key,
       )
       const item = {
@@ -509,9 +512,9 @@ async function action(
         id: key,
         product: p.id,
         values: structuredClone(p.values),
-        mode: 'ok',
-        interval: 0,
-        dynamic: true,
+        mode: settings.current().mode,
+        interval: settings.current().interval,
+        dynamic: settings.current().dynamic,
       }
       if (env.IOT_REGISTER === '1') {
         await api('/device-instance', {
@@ -595,9 +598,9 @@ const web = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   if (req.url === '/health') return res.end('ok')
-  if (req.url === '/') {
+  if (req.url === '/' || req.url.split('?')[0] === '/settings') {
     res.setHeader('Content-Type', 'text/html;charset=utf-8')
-    return res.end(fs.readFileSync('index.html'))
+    return res.end(fs.readFileSync(req.url === '/' ? 'index.html' : 'settings.html'))
   }
   res.setHeader('Content-Type', 'application/json')
   try {
@@ -613,10 +616,29 @@ const web = http.createServer(async (req, res) => {
     req.setEncoding('utf8')
     for await (const chunk of req) {
       raw += chunk
-      check(raw.length < 1000000, '报文过大')
+      check(raw.length < 5000000, '报文过大')
     }
     const input = JSON.parse(raw)
-    const task = input.op === 'state' ? action(input) : queue.then(() => action(input))
+    const config = [
+      'settings',
+      'deviceSettings',
+      'exportProfile',
+      'previewProfile',
+      'importProfile',
+      'saveSettings',
+    ].includes(input.op)
+    if (config) {
+      check(
+        ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+          /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host),
+        '配置仅限在服务所在电脑通过 localhost 或 127.0.0.1 操作',
+      )
+      check(['SZ', 'WH'].includes(input.site), '城市错误')
+    }
+    const task =
+      input.op === 'state'
+        ? action(input)
+        : queue.then(() => (config ? settings.handle(input) : action(input)))
     if (input.op !== 'state') queue = task.catch(() => {})
     res.end(JSON.stringify(await task))
   } catch (e) {
@@ -631,11 +653,38 @@ function start() {
     console.log('http://' + host + ':' + web.address().port),
   )
 }
-if (url) start()
-else {
-  const broker = require('aedes')()
-  net.createServer(broker.handle).listen(Number(env.LOCAL_PORT || 18883), '127.0.0.1', function () {
-    url = 'mqtt://127.0.0.1:' + this.address().port
-    start()
-  })
+let local
+async function changeBroker(target, commit) {
+  let staged
+  if (!target) {
+    const broker = require('aedes')()
+    const listener = net.createServer(broker.handle)
+    staged = { listener, broker }
+    try {
+      await new Promise((resolve, reject) =>
+        listener.once('error', reject).listen(Number(env.LOCAL_PORT || 18883), '127.0.0.1', resolve),
+      )
+    } catch (e) {
+      broker.close()
+      throw e
+    }
+    target = 'mqtt://127.0.0.1:' + listener.address().port
+  }
+  try {
+    commit()
+  } catch (e) {
+    staged?.listener.close()
+    staged?.broker.close()
+    throw e
+  }
+  local?.listener.close()
+  local?.broker.close()
+  local = staged
+  url = target
 }
+changeBroker(url, () => {})
+  .then(start)
+  .catch((e) => {
+    console.error(e.message)
+    process.exitCode = 1
+  })

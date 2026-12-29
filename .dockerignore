@@ -2,6 +2,8 @@
 !package.json
 !package-lock.json
 !server.js
+!settings.js
+!settings.html
 !engine.js
 !samples.js
 !index.html

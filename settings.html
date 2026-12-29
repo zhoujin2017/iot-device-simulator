@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>测试配置 · IoT Lab</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        14px/1.6 system-ui,
+        'Microsoft YaHei',
+        sans-serif;
+      background: #f2f6fa;
+      color: #16304a;
+    }
+    header {
+      background: linear-gradient(110deg, #10283e, #153b58);
+      padding: 15px 5%;
+      color: white;
+    }
+    header strong {
+      font-size: 19px;
+    }
+    header a {
+      color: #e4f6ff;
+      text-decoration: none;
+    }
+    header span {
+      color: #88e6d7;
+    }
+    main {
+      max-width: 1180px;
+      margin: auto;
+      padding: 26px 4% 72px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 24px;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    h3 {
+      font-size: 15px;
+    }
+    p,
+    small {
+      color: #627991;
+    }
+    small {
+      display: block;
+      font-size: 12px;
+    }
+    p {
+      margin: 5px 0 14px;
+    }
+    .row,
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .push {
+      margin-left: auto;
+    }
+    input,
+    select,
+    button {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #cbd9e6;
+      border-radius: 7px;
+      padding: 8px 12px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover {
+      background: #e7f5f4;
+      color: #007368;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button.primary {
+      background: #007e72;
+      color: white;
+      border-color: #007e72;
+    }
+    button.primary:hover {
+      background: #06695f;
+    }
+    input:focus,
+    select:focus {
+      outline: 2px solid #86c5c1;
+    }
+    input[type='checkbox'] {
+      accent-color: #007e72;
+    }
+    nav {
+      gap: 5px;
+      border-bottom: 1px solid #d6e0e9;
+      margin: 22px 0 16px;
+    }
+    nav button {
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      border-bottom: 3px solid transparent;
+      color: #587086;
+      padding: 11px 17px;
+    }
+    nav .active {
+      color: #007e72;
+      font-weight: 700;
+      border-color: #008576;
+    }
+    article,
+    dialog {
+      color: inherit;
+      background: white;
+      border: 1px solid #dce5ed;
+      border-radius: 12px;
+      box-shadow: 0 2px 9px #153b5807;
+      padding: 22px;
+      margin-top: 14px;
+    }
+    dialog {
+      margin: auto;
+      width: 550px;
+      max-width: 95vw;
+    }
+    dialog::backdrop {
+      background: #10283e66;
+    }
+    .two {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 20px;
+    }
+    label {
+      display: block;
+    }
+    label > input:not([type='checkbox']),
+    label > select {
+      display: block;
+      width: 100%;
+      margin: 5px 0;
+    }
+    code {
+      font-size: 12px;
+      color: #5e778e;
+      overflow-wrap: anywhere;
+    }
+    #attributes {
+      margin-top: 10px;
+    }
+    .field {
+      display: grid;
+      grid-template-columns: minmax(135px, 1fr) minmax(120px, 1.25fr) minmax(80px, 0.65fr) auto;
+      align-items: center;
+      gap: 14px;
+      border-top: 1px solid #edf2f6;
+      padding: 11px 0;
+    }
+    .field input,
+    .field select {
+      width: 100%;
+    }
+    .field b {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    .field button {
+      padding: 6px 15px;
+      color: #007e72;
+    }
+    .field.dirty {
+      background: #f3fcfa;
+    }
+    #msg {
+      position: sticky;
+      top: 8px;
+      z-index: 2;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #dcf5ee;
+      color: #096c59;
+      box-shadow: 0 1px 8px #183e5020;
+      overflow-wrap: anywhere;
+    }
+    #msg:empty {
+      display: none;
+    }
+    #msg.error,
+    .warning {
+      background: #fff3dc;
+      color: #9e4f13;
+    }
+    .warning,
+    .summary {
+      border-radius: 8px;
+      padding: 14px;
+      margin: 14px 0;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    .summary {
+      background: #f0f7fa;
+    }
+    #stateLabel {
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: #def5ef;
+      color: #006e63;
+    }
+    #share {
+      border-top: 3px solid #118d82;
+    }
+    #share p {
+      margin: 4px 0;
+    }
+    #pack {
+      padding-left: 2px;
+    }
+    #file {
+      display: none;
+    }
+    .hint {
+      margin-top: 14px;
+    }
+    #extra {
+      font-size: 13px;
+    }
+    #extra summary {
+      cursor: pointer;
+    }
+    #extra p {
+      margin-top: 10px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 690px) {
+      main {
+        padding: 16px 12px 48px;
+      }
+      article {
+        padding: 15px;
+      }
+      .two {
+        grid-template-columns: 1fr;
+      }
+      .field {
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+      }
+      .field small {
+        grid-area: 1/2;
+      }
+      .field button {
+        grid-area: 2/2;
+      }
+      nav button {
+        padding: 9px 6px;
+      }
+      nav {
+        gap: 3px;
+      }
+      .push {
+        margin-left: 0;
+      }
+      header .push {
+        margin-left: auto;
+      }
+      #device {
+        max-width: 100%;
+      }
+    }
+  </style>
+  <header>
+    <strong>IoT Lab</strong> / 测试配置 <span id="env" class="push"></span
+    ><a id="back" href="/">← 返回调试</a>
+  </header>
+  <main>
+    <div class="row">
+      <h1>测试配置</h1>
+      <select class="push" id="site" aria-label="分组">
+        <option value="SZ">深圳</option>
+        <option value="WH">武汉</option></select
+      ><button id="export">导出配置</button><button id="import" class="primary">导入配置</button
+      ><input type="file" accept=".json,application/json" id="file" />
+    </div>
+    <p id="brief">在本机调整参数，或给测试人员分发配置包。</p>
+    <div id="msg" role="status"></div>
+    <article id="login" hidden>
+      <label>本地访问码<input type="password" id="access" /></label><button id="unlock">连接</button>
+    </article>
+    <div id="app" hidden>
+      <nav>
+        <button data-tab="devices" class="active">设备参数</button
+        ><button data-tab="policy">模拟策略</button><button data-tab="link">连接设置</button>
+      </nav>
+      <section id="devices">
+        <article>
+          <div class="row">
+            <h2>当前设备</h2>
+            <span id="stateLabel"></span
+            ><select class="push" id="device" aria-label="选择设备"></select>
+          </div>
+          <p id="deviceHint">可直接编辑离线设备。保存不会立即发送报文，在线设备下次上报时使用新值。</p>
+          <div id="devicePolicy" class="row">
+            <label>上报间隔（秒）<input type="number" id="interval" min="0" max="86400" /></label
+            ><label
+              >数据变化<select id="dynamic">
+                <option value="yes">动态模拟</option>
+                <option value="no">固定值</option>
+              </select></label
+            >
+            <label
+              >控制响应<select id="mode">
+                <option value="ok">正常响应</option>
+                <option value="fail">模拟失败</option>
+                <option value="silent">不响应</option>
+              </select></label
+            >
+            <button id="saveDevice" class="primary push">保存设备策略</button>
+          </div>
+        </article>
+        <article id="valuePanel">
+          <div class="row">
+            <h2>属性值</h2>
+            <small id="counter"></small
+            ><input class="push" id="search" placeholder="搜索属性名称或 ID" /><button id="reload">
+              刷新当前值
+            </button>
+          </div>
+          <p>每一行单独保存。动态模拟会继续调整部分属性，要维持指定值请改用固定值。</p>
+          <div id="attributes"></div>
+        </article>
+      </section>
+      <section id="policy" hidden>
+        <article>
+          <h2>全局通信</h2>
+          <p>两地共用。修改主题前缀前，请先将全部设备下线。</p>
+          <div class="two">
+            <label
+              >心跳间隔（秒）<input type="number" id="heartbeat" min="1" max="86400" /><small
+                >1–86400 秒，保存后影响现有设备</small
+              ></label
+            >
+            <label>MQTT 主题前缀<input id="topicRoot" /><small>例如 yph 或 lab/qa</small></label>
+          </div>
+        </article>
+        <article>
+          <h2>新建设备的默认值</h2>
+          <p>仅用于之后创建的设备，已有设备在「设备参数」中调整。</p>
+          <div class="two">
+            <label
+              >上报间隔（秒）<input type="number" id="defaultInterval" min="0" max="86400" /><small
+                >0 表示关闭定时上报</small
+              ></label
+            >
+            <label
+              >数据变化<select id="defaultDynamic">
+                <option value="yes">动态模拟</option>
+                <option value="no">固定值</option>
+              </select></label
+            >
+            <label
+              >控制响应<select id="defaultMode">
+                <option value="ok">正常响应</option>
+                <option value="fail">模拟失败</option>
+                <option value="silent">不响应</option>
+              </select></label
+            >
+          </div>
+          <div class="row hint">
+            <button id="restore">填入初始值</button
+            ><button class="primary push" id="saveDefaults">保存模拟策略</button>
+          </div>
+        </article>
+      </section>
+      <section id="link" hidden>
+        <article>
+          <h2>MQTT 连接</h2>
+          <p>留空使用内置 Broker。修改 MQTT 参数前请下线全部设备。更换地址后需重新提供对应凭据。</p>
+          <div class="two">
+            <label
+              >Broker 地址<input id="MQTT_URL" placeholder="mqtts://broker.example.org:8883"
+            /></label>
+            <label>客户端 ID 模板<input id="MQTT_CLIENT_ID" placeholder="{dKey}" /></label>
+            <label>用户名<input type="password" id="MQTT_USER" autocomplete="new-password" /></label>
+            <label>密码<input type="password" id="MQTT_PASSWORD" autocomplete="new-password" /></label>
+          </div>
+          <small id="accounts"></small>
+        </article>
+        <article>
+          <h2>测试中台</h2>
+          <p>地址用于同步产品。注册和控制会真实写入测试环境，仅对获准的模拟设备启用。</p>
+          <div class="two">
+            <label>API 根地址<input id="IOT_API" placeholder="https://iot.example.org/api" /></label>
+            <label>访问令牌<input type="password" id="IOT_TOKEN" autocomplete="new-password" /></label>
+            <label>指定下发设备 ID<input id="IOT_SIM_DEVICE" placeholder="demo-001" /></label>
+            <div>
+              <label><input type="checkbox" id="IOT_REGISTER" /> 新建时同步注册并激活</label
+              ><label><input type="checkbox" id="IOT_CONTROL" /> 允许测试中台控制指定设备</label>
+            </div>
+          </div>
+          <div class="warning">
+            凭据留空保留原值，新输入的凭据只用于当前服务进程。重启后需重新提供，或使用本机 .env
+            文件。导出包不包含这些凭据。
+          </div>
+          <div class="row">
+            <button id="clearSecrets">清除本次连接凭据</button
+            ><button class="primary push" id="saveLink">保存连接设置</button>
+          </div>
+        </article>
+        <article id="extra">
+          <h3>启动参数</h3>
+          <p>
+            服务监听地址、Web 端口、内置 Broker 端口、访问码、账号文件路径和状态文件路径由本机 .env
+            控制，修改后重启。切换 Broker 模式会沿用当前状态文件。
+          </p>
+        </article>
+      </section>
+      <article id="share">
+        <div class="row">
+          <h2>交付给测试人员</h2>
+          <button class="push" id="packBtn">生成配置包 →</button>
+        </div>
+        <p>保存参数 → 导出 JSON → 测试人员在本机点击「导入配置」预览后应用。</p>
+        <small
+          >配置包含产品模型、事件样例、设备
+          ID、当前属性和模拟策略。仅在可信团队内传递，分享前检查业务字段。</small
+        >
+      </article>
+    </div>
+  </main>
+  <dialog id="packDialog">
+    <h2>导出测试配置</h2>
+    <p>使用服务端已保存的参数和当前设备快照。未保存的编辑不包含在内。</p>
+    <label
+      >分组范围<select id="scope">
+        <option value="all">深圳和武汉</option>
+        <option value="SZ">仅深圳</option>
+        <option value="WH">仅武汉</option>
+      </select></label
+    >
+    <label
+      ><input type="checkbox" id="withAddresses" /> 附带中台和 Broker 地址、客户端 ID 模板与指定设备
+      ID</label
+    >
+    <div class="summary">不包含登录凭据、访问码、日志、文件路径或远端写入开关。导入后不会自动上线。</div>
+    <div class="row">
+      <button data-close>取消</button><button id="download" class="push primary">下载 JSON</button>
+    </div>
+  </dialog>
+  <dialog id="preview">
+    <h2>确认导入</h2>
+    <p id="filename"></p>
+    <div id="summary" class="summary"></div>
+    <div id="impact" class="warning"></div>
+    <label id="consent" hidden
+      ><input type="checkbox" id="disconnect" /> 同意下线上述设备，导入后手动上线</label
+    >
+    <div class="row">
+      <button data-close>取消</button><button id="apply" class="push primary">确认导入</button>
+    </div>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      params = new URLSearchParams(location.search)
+    const cities = { SZ: '深圳', WH: '武汉' },
+      modes = { ok: '正常响应', fail: '模拟失败', silent: '不响应' }
+    let cfg,
+      state,
+      doc,
+      affected = [],
+      selected = params.get('id'),
+      busy = false
+    $('site').value = params.get('site') === 'WH' ? 'WH' : 'SZ'
+    function feedback(text, error = false) {
+      $('msg').className = error ? 'error' : ''
+      $('msg').textContent = text
+    }
+    function task(fn) {
+      return async (e) => {
+        if (busy) return
+        busy = true
+        try {
+          feedback('')
+          await fn(e)
+        } catch (error) {
+          document.querySelectorAll('dialog[open]').forEach((x) => x.close())
+          feedback(error.message, true)
+          if (error.message.includes('访问码错误')) $('login').hidden = false
+        } finally {
+          busy = false
+        }
+      }
+    }
+    async function call(op, data, extra = {}) {
+      const r = await fetch('/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Key': sessionStorage.keyCode || '' },
+        body: JSON.stringify({ op, site: $('site').value, id: selected, data, ...extra }),
+      })
+      const result = await r.json()
+      if (result.error) throw Error(result.error)
+      return result
+    }
+    function setPolicy(o) {
+      $('heartbeat').value = o.heartbeat
+      $('topicRoot').value = o.topicRoot
+      $('defaultInterval').value = o.interval
+      $('defaultMode').value = o.mode
+      $('defaultDynamic').value = o.dynamic ? 'yes' : 'no'
+    }
+    function num(id) {
+      if (!$(id).value.trim()) throw Error('请输入数值')
+      return Number($(id).value)
+    }
+    const secrets = ['IOT_TOKEN', 'MQTT_USER', 'MQTT_PASSWORD']
+    async function load() {
+      cfg = await call('settings')
+      state = await call('state')
+      $('app').hidden = false
+      $('login').hidden = true
+      $('env').textContent = state.external ? '外部 MQTT' : '本地 MQTT'
+      $('brief').textContent =
+        cities[$('site').value] +
+        ' · ' +
+        state.products.length +
+        ' 个产品 · ' +
+        state.devices.length +
+        ' 台设备 · 两地共 ' +
+        cfg.online +
+        ' 台已连接或正在连接'
+      setPolicy(cfg.defaults)
+      for (const [k, v] of Object.entries(cfg.connection)) {
+        if ($(k).type === 'checkbox') $(k).checked = v === '1'
+        else $(k).value = v
+      }
+      for (const k of secrets) {
+        $(k).value = ''
+        $(k).placeholder = cfg.credentials[k] ? '已配置 · 留空不变' : '未配置'
+      }
+      $('accounts').textContent = cfg.credentials.MQTT_ACCOUNTS
+        ? '已启用本地一机一密文件，该文件中的账号优先。'
+        : '客户端 ID 支持 {pKey}、{dKey} 占位符。'
+      $('device').replaceChildren(
+        ...state.devices.map(
+          (d) =>
+            new Option(
+              (state.products.find((p) => p.id === d.product)?.name || d.product) + ' / ' + d.id,
+              d.id,
+            ),
+        ),
+      )
+      if (state.devices.some((x) => x.id === selected)) $('device').value = selected
+      render()
+    }
+    function render() {
+      selected = $('device').value
+      $('back').href = '/#' + new URLSearchParams({ site: $('site').value, id: selected })
+      const d = state.devices.find((x) => x.id === selected)
+      $('devicePolicy').hidden = $('valuePanel').hidden = $('device').hidden = !d
+      $('stateLabel').textContent = d?.status || '暂无设备'
+      $('deviceHint').textContent = d
+        ? '0 秒关闭定时上报。保存参数不会立即发报，定时任务下次使用新值。'
+        : '请先返回调试页创建设备，或导入配置。'
+      if (!d) return
+      $('interval').value = d.interval
+      $('mode').value = d.mode
+      $('dynamic').value = d.dynamic ? 'yes' : 'no'
+      const p = state.products.find((p) => p.id === d.product)
+      $('attributes').replaceChildren()
+      for (const f of p.fields) {
+        if (!Object.hasOwn(d.values, f.id) || /password|secret|token|api[_-]?key/i.test(f.id)) continue
+        const t = f.valueType || {},
+          row = document.createElement('div'),
+          label = document.createElement('div'),
+          name = document.createElement('b'),
+          code = document.createElement('code'),
+          hint = document.createElement('small'),
+          button = document.createElement('button')
+        const list =
+          t.type === 'boolean'
+            ? [
+                { value: true, text: '是' },
+                { value: false, text: '否' },
+              ]
+            : t.elements?.length
+              ? t.elements
+              : null
+        const field = document.createElement(list ? 'select' : 'input')
+        row.className = 'field'
+        row.dataset.key = f.id
+        name.textContent = f.name || f.id
+        code.textContent = f.id
+        label.append(name, code)
+        field.setAttribute('aria-label', f.id)
+        const numeric = ['int', 'int32', 'long', 'double', 'float'].includes(t.type)
+        if (list) {
+          field.replaceChildren(
+            ...list.map((x) => new Option(x.text + ' · ' + x.value, String(x.value))),
+          )
+          field.value = String(d.values[f.id])
+        } else {
+          if (numeric) {
+            field.type = 'number'
+            for (const k of ['min', 'max', 'step']) if (t[k] != null) field[k] = t[k]
+            if (!t.step) field.step = 'any'
+          }
+          field.value =
+            typeof d.values[f.id] === 'object' ? JSON.stringify(d.values[f.id]) : d.values[f.id]
+        }
+        hint.textContent = [
+          t.min != null || t.max != null ? (t.min ?? '…') + ' – ' + (t.max ?? '…') : t.type,
+          t.unit === 'celsiusDegrees' ? '℃' : t.unit,
+        ]
+          .filter(Boolean)
+          .join(' ')
+        button.textContent = '保存'
+        button.disabled = true
+        field.oninput = () => {
+          row.classList.add('dirty')
+          button.disabled = false
+        }
+        field.onchange = field.oninput
+        button.onclick = task(async () => {
+          let value = field.value
+          if (numeric || (list && typeof d.values[f.id] === 'number')) {
+            if (value === '') throw Error('请填写数值')
+            value = Number(value)
+          } else if (t.type === 'boolean') value = value === 'true'
+          else if (typeof d.values[f.id] === 'object') value = JSON.parse(value)
+          await call('deviceSettings', { values: { [f.id]: value } })
+          d.values[f.id] = value
+          row.classList.remove('dirty')
+          button.disabled = true
+          feedback(f.id + ' 已保存 · ' + d.id)
+        })
+        row.append(label, field, hint, button)
+        $('attributes').append(row)
+      }
+      filter()
+    }
+    function filter() {
+      const rows = [...$('attributes').children]
+      for (const row of rows)
+        row.hidden = !row.firstChild.textContent
+          .toLowerCase()
+          .includes($('search').value.trim().toLowerCase())
+      $('counter').textContent = rows.filter((r) => !r.hidden).length + ' / ' + rows.length
+    }
+    $('search').oninput = filter
+    $('device').onchange = () => {
+      $('search').value = ''
+      render()
+    }
+    $('site').onchange = task(async () => {
+      selected = ''
+      $('search').value = ''
+      await load()
+    })
+    $('reload').onclick = task(async () => {
+      state = await call('state')
+      render()
+      feedback('已刷新设备参数')
+    })
+    $('unlock').onclick = task(async () => {
+      sessionStorage.keyCode = $('access').value
+      $('access').value = ''
+      await load()
+    })
+    for (const b of document.querySelectorAll('[data-tab]'))
+      b.onclick = () => {
+        for (const btn of document.querySelectorAll('[data-tab]')) {
+          btn.classList.toggle('active', btn === b)
+          $(btn.dataset.tab).hidden = btn !== b
+        }
+      }
+    $('saveDevice').onclick = task(async () => {
+      const data = {
+        interval: num('interval'),
+        mode: $('mode').value,
+        dynamic: $('dynamic').value === 'yes',
+      }
+      const r = await call('deviceSettings', data)
+      Object.assign(
+        state.devices.find((d) => d.id === selected),
+        data,
+      )
+      feedback(r.message)
+    })
+    $('restore').onclick = () =>
+      setPolicy({ interval: 0, dynamic: true, mode: 'ok', heartbeat: 60, topicRoot: 'yph' })
+    $('saveDefaults').onclick = task(async () => {
+      const defaults = {
+        interval: num('defaultInterval'),
+        mode: $('defaultMode').value,
+        dynamic: $('defaultDynamic').value === 'yes',
+        topicRoot: $('topicRoot').value.trim(),
+        heartbeat: num('heartbeat'),
+      }
+      const r = await call('saveSettings', { defaults })
+      cfg.defaults = r.defaults
+      feedback('模拟策略已保存')
+    })
+    $('saveLink').onclick = task(async () => {
+      const connection = {},
+        credentials = {}
+      for (const [k, v] of Object.entries(cfg.connection)) {
+        const next = $(k).type === 'checkbox' ? ($(k).checked ? '1' : '0') : $(k).value.trim()
+        if (next !== v) connection[k] = next
+      }
+      for (const k of secrets) if ($(k).value) credentials[k] = $(k).value
+      if (
+        (connection.IOT_CONTROL === '1' || connection.IOT_REGISTER === '1') &&
+        !confirm('确认启用真实测试环境写入？')
+      )
+        return
+      await call('saveSettings', { connection, credentials })
+      await load()
+      feedback('连接设置已保存')
+    })
+    $('clearSecrets').onclick = task(async () => {
+      if (!confirm('清空当前进程中的中台令牌和 MQTT 用户名、密码？本机文件不变。')) return
+      await call('saveSettings', { credentials: { IOT_TOKEN: '', MQTT_USER: '', MQTT_PASSWORD: '' } })
+      await load()
+      feedback('本次连接凭据已清除')
+    })
+    for (const b of document.querySelectorAll('[data-close]'))
+      b.onclick = () => b.closest('dialog').close()
+    $('export').onclick = $('packBtn').onclick = () => {
+      $('withAddresses').checked = false
+      $('packDialog').showModal()
+    }
+    $('download').onclick = task(async () => {
+      const scope = $('scope').value
+      const data = await call('exportProfile', { scope, withAddresses: $('withAddresses').checked })
+      const a = document.createElement('a')
+      a.download = 'IoT-Lab-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.iot-config.json'
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      )
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+      $('packDialog').close()
+      feedback('已导出配置包，请在分享前检查内容')
+    })
+    $('import').onclick = () => {
+      $('file').value = ''
+      $('file').click()
+    }
+    $('file').onchange = task(async () => {
+      const file = $('file').files[0]
+      if (!file) return
+      if (file.size > 15000000) throw Error('文件过大，请分组导出')
+      doc = JSON.parse((await file.text()).replace(/^\uFEFF/, ''))
+      const plan = await call('previewProfile', doc)
+      $('filename').textContent = file.name
+      $('summary').textContent =
+        plan.summary
+          .map(
+            (x) =>
+              cities[x.site] +
+              ' · ' +
+              x.models +
+              ' 个产品 · 新增 ' +
+              x.added +
+              ' 台 · 更新 ' +
+              x.replaced +
+              ' 台',
+          )
+          .join('\n') +
+        '\n全局心跳 ' +
+        plan.defaults.heartbeat +
+        ' 秒 · 主题 ' +
+        plan.defaults.topicRoot +
+        '\n新设备间隔 ' +
+        plan.defaults.interval +
+        ' 秒 · ' +
+        modes[plan.defaults.mode] +
+        (plan.addresses
+          ? '\n连接地址将更新，关闭远端写入开关。\n' + JSON.stringify(plan.addresses, null, 2)
+          : '\n保留本机连接设置。')
+      $('impact').textContent = plan.affected.length
+        ? '确认导入会覆盖同名配置，并下线以下设备：' + plan.affected.join('、')
+        : '将更新同名产品和设备参数，保留未列出的设备。请仅使用可信配置包。'
+      affected = plan.affected
+      $('consent').hidden = !affected.length
+      $('disconnect').checked = false
+      $('apply').disabled = !!affected.length
+      $('preview').showModal()
+    })
+    $('disconnect').onchange = () => ($('apply').disabled = !$('disconnect').checked)
+    $('apply').onclick = task(async () => {
+      const r = await call('importProfile', doc, { disconnect: $('disconnect').checked ? affected : [] })
+      $('preview').close()
+      if (!doc.groups[$('site').value]) $('site').value = Object.keys(doc.groups)[0]
+      selected = doc.groups[$('site').value].devices[0]?.id
+      await load()
+      feedback(r.message)
+    })
+    task(load)()
+  </script>
+</html>

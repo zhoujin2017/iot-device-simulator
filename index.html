@@ -429,7 +429,7 @@
     ><select id="site">
       <option value="SZ">深圳</option>
       <option value="WH">武汉</option></select
-    ><button id="auth">访问码</button>
+    ><button id="settingsBtn">测试配置</button><button id="auth">访问码</button>
   </header>
   <main>
     <nav>
@@ -1067,6 +1067,8 @@
       $('note').textContent = ''
       refresh()
     }
+    $('settingsBtn').onclick = () =>
+      location.assign('/settings?' + new URLSearchParams({ site: $('site').value, id: selected || '' }))
     $('sync').onclick = () => run('sync')
     $('add').onclick = () => {
       if (!state) return refresh()
@@ -1135,6 +1137,11 @@
       paused = !paused
       $('pause').textContent = paused ? '继续刷新' : '暂停刷新'
       if (!paused && device) draw()
+    }
+    const back = new URLSearchParams(location.hash.slice(1))
+    if (['WH', 'SZ'].includes(back.get('site'))) {
+      $('site').value = back.get('site')
+      selected = back.get('id')
     }
     refresh()
     setInterval(refresh, 2000)

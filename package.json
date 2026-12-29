@@ -5,7 +5,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "test": "node --test test.js",
+    "test": "node --test test.js settings-test.js",
     "test:ui": "node ui-test.js",
     "test:live": "node --env-file-if-exists=.env live-test.js",
     "release:check": "node release-check.js",

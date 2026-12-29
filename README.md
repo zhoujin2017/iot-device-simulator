@@ -5,7 +5,7 @@
 
 **IoT device simulator for MQTT integration testing.** Run virtual devices in a browser, publish telemetry and events, and verify command replies without hardware or a cloud account.
 
-[快速开始](#quick-start) · [English quick start](#english) · [自定义物模型](#models) · [MQTT.js 示例](#mqttjs) · [Docker](#docker) · [常见问题](#faq)
+[快速开始](#quick-start) · [测试配置](#分发测试配置) · [English quick start](#english) · [自定义物模型](#models) · [MQTT.js 示例](#mqttjs) · [Docker](#docker) · [常见问题](#faq)
 
 硬件还没到，开发和测试也能验证设备控制。以热水器为例，应用下发 45 ℃ 的设定值后，模拟器会自动回复指令、上报新设定值，再逐帧模拟水温变化。你可以分别检查**指令是否送达、设备是否执行、应用是否收到更新**。
 
@@ -44,6 +44,39 @@ npm start
 Run the [four commands above](#quick-start) and open the [web console](http://127.0.0.1:8787). The UI labels are in Chinese. Select `SZ-DEMO-001` and click **上线** (Connect). Choose **本地模拟下发** (Send local command), enter `{"tempSet":45}`, then click **发送报文** (Send).
 
 The device replies on `control/reply` and reports the new setpoint on `post/properties`. Match `data.originMsgId` to the command’s `msgId`. To test your own client, use the [MQTT.js example](#mqttjs) with the built-in broker at `mqtt://127.0.0.1:18883`. To try a custom device, import [fan.json](examples/fan.json) with **导入物模型** (Import model) and create an instance with **创建设备** (Create device).
+
+Open [Test settings](http://127.0.0.1:8787/settings) on the computer running Node.js. Edit a single property under **设备参数** and click **保存**. Use **导出配置** to share a device snapshot and **导入配置** to preview it before applying. Connection credentials stay local. Check custom fields and device IDs before sharing.
+
+## 分发测试配置
+
+在运行 Node.js 服务的电脑上打开 [测试配置](http://127.0.0.1:8787/settings)，或点击调试台右上角的「测试配置」。配置接口只接受本机回环访问。使用远程共享页面或 Docker 端口转发时，请在服务端设置启动参数。
+
+### 试一次单项修改
+
+1. 打开「设备参数」，选择深圳的热水器 `SZ-DEMO-001`，搜索 `tempSet`。
+2. 把设定温度改为 `47`，点击这一行的「保存」。点击「刷新当前值」，确认仍显示 `47`。其他属性不会被这次保存覆盖。
+3. 返回调试页，让设备上线，点击「模拟下一帧」，在 `post/properties` 中核对设定值。保存本身不会立即发送报文。
+
+| 页面 | 参数 | 生效范围 |
+| --- | --- | --- |
+| 设备参数 | 属性、上报间隔、固定值或动态模拟、正常或异常响应 | 当前设备。若要保持指定的传感器值，选择「固定值」并保存设备策略 |
+| 模拟策略 | 心跳间隔、主题前缀 | 两地共用。修改主题前缀前先下线所有设备 |
+| 模拟策略 | 默认上报间隔、变化方式、响应策略 | 只影响之后创建的设备 |
+| 连接设置 | MQTT 地址、客户端 ID 模板、中台 API、控制目标和凭据 | 当前服务。修改 MQTT 连接参数前先下线所有设备 |
+
+### 把测试场景交给同事
+
+1. **发送方**先保存修改，再点击「导出配置」，选择深圳、武汉或两地，下载 `*.iot-config.json`。默认不附带服务地址。需要一起分发时，勾选地址选项并核对客户端 ID 模板和指定设备 ID。
+2. **接收方**先导出自己的配置作为备份，再点击「导入配置」选择文件。预览会列出新增、更新、全局策略和受影响的在线设备。核对后按需勾选同意下线，点击「确认导入」。
+3. **验证**时，核对设备 ID、属性和目标环境，再手动上线。导入不会自动注册设备、发送报文或下发指令。若使用上面的热水器示例，接收方应能看到 `tempSet = 47`。
+
+导入会合并同 ID 的产品和设备，保留包中未列出的实例。即使只导入一个分组，全局默认值和心跳也会作用于两地。设备 ID 跨组冲突、产品不匹配或属性越界时，整包会被拒绝。
+
+> **分享前检查文件。** 配置包包含产品模型、事件样例、设备 ID、当前属性和策略。自定义字段可能含业务数据，仅向可信测试人员分发。不要把实际配置包、状态文件、账号文件或日志提交到 GitHub。
+
+- 导出不会附带连接账号、密码、访问令牌、访问码、日志、文件路径或中台写入开关。导入带地址的包会关闭自动注册和中台控制，无地址的包保留本机连接设置。
+- 页面输入的凭据只保留在当前服务进程中。重启后需重新输入，或使用本机 `.env`。切换连接地址后应核对对应凭据。
+- 已保存的非凭据连接设置优先于启动默认值。页面切换 Broker 不会迁移当前状态文件。修改监听端口、账号文件路径或状态文件路径需更新 `.env` 并重启。
 
 ## 常用测试场景
 
@@ -113,7 +146,7 @@ main().catch(error => { console.error(error.message); process.exitCode = 1 })
 
 | 主题后缀 | 方向 | data |
 | --- | --- | --- |
-| heartbeat | 上行 | 连接成功后发送，此后每 60 秒一次 |
+| heartbeat | 上行 | 连接成功后发送，默认每 60 秒一次，可在测试配置调整 |
 | post/properties | 上行 | 属性数组，每项有 k、v、ts |
 | post/events | 上行 | 包含 code、message、data 的事件数组 |
 | control/set | 下行 | 控制项数组，每项有 k、v，可选 expireTime、execTime |
@@ -144,7 +177,7 @@ main().catch(error => { console.error(error.message); process.exitCode = 1 })
 | IOT_CONTROL、IOT_SIM_DEVICE | 设为 1 并指定单台授权模拟设备 ID 后，才能通过页面向 HTTPS 测试中台下发。对本机测试替身也支持回环 HTTP |
 
 ```json
-{"demo-001":{"clientId":"demo-001","username":"example-user","password":"replace-me"}}
+{"demo-001":{"clientId":"demo-001","username":"","password":""}}
 ```
 
 已有测试设备时关闭 IOT_REGISTER，先同步产品，再按相同的设备 ID 创建本地实例。上线并发送属性，检查中台在线状态。选择「测试中台下发」填写一个可写属性，例如水阀 `{"power":0}`。验证流程先读取设备归属与在线状态，再调用 PUT /device-instance/{id}/property，核对下发、回执以及 GET /device-instance/{id}/property/{key} 的最新值与时间。水阀控制 power 对应状态 status。超时时请先检查报文和历史值，指令可能已经执行。
@@ -163,7 +196,7 @@ main().catch(error => { console.error(error.message); process.exitCode = 1 })
 | 页面正常，控制没有回执 | 确认设备在线、已保存正常响应策略、主题大小写一致。先订阅再发布，使用新的 `msgId`，关闭保留消息选项 |
 | Docker 页面可用，宿主机连接 18883 失败 | 默认 Compose 仅映射 Web 端口。需要从宿主机使用 MQTT 客户端时，请用上方 Node.js 方式启动 |
 | 修改 `MODEL_FILE` 后仍是旧模型 | 已有状态文件优先。可通过页面重新导入，或停止服务后为 `STATE` 指定新的文件路径 |
-| 「同步中台产品」不可点击 | 先配置 `IOT_API` 和 `IOT_TOKEN` 并重启。本地示例无需同步 |
+| 「同步中台产品」不可点击 | 在本机「连接设置」填写 API 根地址和访问令牌并保存，或配置 `IOT_API` 和 `IOT_TOKEN` 后重启。本地示例无需同步 |
 
 
 
@@ -171,8 +204,8 @@ main().catch(error => { console.error(error.message); process.exitCode = 1 })
 
 | 命令 | 验证范围 |
 | --- | --- |
-| npm test | 模型演进、注册激活替身、真实本地 MQTT、异常与重复指令、批量操作、关阀回读 |
-| npm run test:ui | 浏览器端到端测试。Windows 使用 Edge，其他系统可先执行 node node_modules/playwright-core/cli.js install chromium |
+| npm test | 配置跨实例导入、凭据隔离、回滚、模型演进、注册激活替身、真实本地 MQTT、异常与重复指令、批量操作、关阀回读 |
+| npm run test:ui | 浏览器端到端测试，覆盖逐项保存、下载及重新导入。Windows 使用 Edge，其他系统可先执行 node node_modules/playwright-core/cli.js install chromium |
 | npm run test:live | 可选。只读同步远端产品。配置 IOT_SIM_DEVICE 后读取设备并在本地 Broker 验证属性，不向远端发报 |
 | npm run release:check | 核对发布清单、常见敏感信息和 Git 已跟踪文件 |
 | npm run bundle | 在 dist 下生成清单限定的源码压缩包，Windows 为 zip，其他系统为 tar.gz |
