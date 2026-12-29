@@ -1,0 +1,12 @@
+services:
+  simulator:
+    build: .
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      SIM_KEY: ${SIM_KEY:?Set SIM_KEY for the simulator}
+    volumes:
+      - simulator-data:/app/data
+    restart: unless-stopped
+volumes:
+  simulator-data:

@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!server.js
+!engine.js
+!samples.js
+!index.html
+!Dockerfile

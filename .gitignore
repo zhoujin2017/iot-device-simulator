@@ -1,0 +1,22 @@
+# Local configuration, credentials and runtime data
+.env*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.crt
+*.p12
+*mqtt-accounts*
+models.json
+state*.json*
+*.log
+data/
+private/
+preview.png
+node_modules/
+dist/
+coverage/
+*.zip
+.DS_Store
+.idea/
+.vscode/

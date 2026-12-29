@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "aedes": "^0.51.3",
+    "mqtt": "^5.18.1"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test test.js",
+    "test:ui": "node ui-test.js",
+    "test:live": "node --env-file-if-exists=.env live-test.js",
+    "release:check": "node release-check.js",
+    "bundle": "node release-check.js --bundle"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
+  },
+  "name": "iot-device-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local MQTT device simulator with model-driven telemetry, events and command verification",
+  "engines": {
+    "node": ">=22.16.0"
+  }
+}

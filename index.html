@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    IoT Lab · 设备模拟器
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6fa;
+      color: #192e48;
+      font:
+        14px/1.55 system-ui,
+        'Microsoft YaHei';
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      background: #102841;
+      color: white;
+      padding: 16px 4%;
+    }
+    header b {
+      font-size: 18px;
+    }
+    header i {
+      font: bold 20px monospace;
+      background: #1cc4af;
+      padding: 4px 9px;
+      border-radius: 9px;
+    }
+    main {
+      max-width: 1480px;
+      margin: auto;
+      padding: 20px 4%;
+    }
+    nav {
+      margin-bottom: 18px;
+    }
+    h2,
+    h3 {
+      margin: 0;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    small,
+    .muted {
+      color: #70839a;
+    }
+    small {
+      display: block;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      padding: 8px 12px;
+      background: white;
+      color: inherit;
+      border: 1px solid #d4dfe9;
+      border-radius: 7px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    .selected {
+      background: #e4f5f2;
+      color: #007d70;
+      border-color: #56baa9;
+    }
+    .primary {
+      background: #007e72;
+      color: white;
+      border-color: #007e72;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .push {
+      margin-left: auto;
+    }
+    header select,
+    header button {
+      background: #223e59;
+      border-color: #45617a;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 18px;
+    }
+    article,
+    aside,
+    dialog {
+      background: white;
+      padding: 20px;
+      border: 1px solid #dde5ed;
+      border-radius: 12px;
+      min-width: 0;
+    }
+    article + article {
+      margin-top: 16px;
+    }
+    aside button {
+      width: 100%;
+      text-align: left;
+      margin-top: 8px;
+      overflow-wrap: anywhere;
+    }
+    aside button span {
+      float: right;
+      font-size: 12px;
+    }
+    .online {
+      color: #008874;
+    }
+    .list {
+      max-height: 65vh;
+      overflow: auto;
+    }
+    textarea,
+    pre {
+      font:
+        13px/1.6 Consolas,
+        monospace;
+      background: #f6f9fc;
+      width: 100%;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    textarea {
+      height: 174px;
+      resize: vertical;
+      margin: 12px 0;
+    }
+    pre {
+      padding: 10px;
+    }
+    .row + .row,
+    details {
+      margin-top: 12px;
+    }
+    summary {
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .log {
+      border-top: 1px solid #edf1f5;
+      padding-top: 9px;
+      font:
+        13px/1.7 Consolas,
+        monospace;
+    }
+    .log b {
+      margin: 0 12px;
+      color: #008874;
+    }
+    .log b.in {
+      color: #3965d8;
+    }
+    .log b.err,
+    #note {
+      color: #bc4b21;
+    }
+    dialog {
+      width: 470px;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #10284166;
+    }
+    label {
+      display: block;
+      margin: 14px 0;
+    }
+    label > * {
+      display: block;
+      width: 100%;
+      margin-top: 5px;
+    }
+    #note {
+      margin-bottom: 10px;
+    }
+    #feed {
+      max-height: 340px;
+      overflow: auto;
+    }
+    #title {
+      overflow-wrap: anywhere;
+    }
+    #env {
+      color: #81e2d6;
+    }
+    @media (max-width: 800px) {
+      .grid {
+        display: block;
+      }
+      aside {
+        margin-bottom: 12px;
+      }
+      .list {
+        max-height: 210px;
+      }
+    }
+
+    body {
+      background: #f1f5fa;
+    }
+    header {
+      background: linear-gradient(110deg, #10283e, #153b58);
+      box-shadow: 0 3px 15px #12284015;
+    }
+    article,
+    aside {
+      box-shadow: 0 3px 12px #1e3f6206;
+    }
+    aside {
+      align-self: start;
+    }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(119px, 1fr));
+      gap: 10px;
+      margin: 18px 0;
+    }
+    #cards button {
+      text-align: left;
+      border: 1px solid #dde9ef;
+      background: linear-gradient(135deg, #f7fcfc, #eff6fa);
+      padding: 12px;
+      overflow-wrap: anywhere;
+    }
+    #cards button:hover {
+      border-color: #099988;
+    }
+    #cards b {
+      font-size: 23px;
+      display: block;
+      color: #136364;
+    }
+    #status {
+      border-radius: 16px;
+      padding: 3px 10px;
+      background: #edf1f7;
+      font-size: 12px;
+    }
+    #status.online {
+      background: #dbf6ee;
+    }
+    #list button {
+      padding: 12px;
+    }
+    #list b {
+      font-weight: 600;
+    }
+    #list small {
+      margin-top: 5px;
+    }
+    #feed {
+      margin-top: 12px;
+    }
+    #env {
+      font-size: 13px;
+    }
+    #schema {
+      max-height: 280px;
+      overflow: auto;
+    }
+    #schema button {
+      margin: 3px;
+      text-align: left;
+    }
+    #note:empty {
+      display: none;
+    }
+    #note {
+      padding: 8px 12px;
+      background: #fff8e8;
+      border-radius: 6px;
+    }
+    #title {
+      font-size: 18px;
+    }
+    #payload {
+      height: 150px;
+    }
+    #step {
+      color: #007e72;
+    }
+    @media (min-width: 1200px) {
+      main {
+        padding-top: 26px;
+      }
+      .grid {
+        grid-template-columns: 285px minmax(0, 1fr);
+      }
+    }
+
+    #cases {
+      margin-top: 14px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #cases button {
+      padding: 5px 11px;
+      font-size: 13px;
+      color: #185887;
+      border-color: #d8e5f1;
+      background: #f4f8ff;
+    }
+    #cases button:hover {
+      background: #dceffc;
+    }
+    #trend {
+      margin: 14px 0;
+      background: #f6f9fc;
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    #plot {
+      display: block;
+      width: 100%;
+      height: 68px;
+    }
+    #metric {
+      padding: 3px 6px;
+      background: transparent;
+    }
+    #feed summary {
+      white-space: normal;
+    }
+    #payload {
+      height: 112px;
+    }
+    .tools {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .tools button,
+    .tools select,
+    .tools input {
+      width: auto;
+      padding: 6px 9px;
+      margin: 0;
+      font-size: 13px;
+    }
+    .tools input {
+      flex: 1;
+    }
+    .entry {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .entry input {
+      accent-color: #008474;
+      width: 16px;
+      height: 16px;
+      flex: none;
+      margin: 8px 0 0;
+    }
+    .entry button {
+      min-width: 0;
+      flex: 1;
+    }
+    #batchBar {
+      border-radius: 8px;
+      background: #e8f6f4;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    #filters {
+      margin-top: 12px;
+    }
+    #connection {
+      margin-top: 12px;
+      color: #527084;
+    }
+    #connection pre {
+      font-size: 12px;
+      border-radius: 8px;
+    }
+    #topic {
+      font:
+        12px/1.6 Consolas,
+        monospace;
+      overflow-wrap: anywhere;
+      color: #526f87;
+    }
+    #feed button {
+      font-size: 12px;
+      padding: 4px 10px;
+    }
+    #note.good {
+      background: #def5ee;
+      color: #07685c;
+    }
+    #note {
+      overflow-wrap: anywhere;
+    }
+    #access {
+      width: 350px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+  <header>
+    <i>⌁</i><b>IoT Lab</b> / 设备模拟器 <span class="push" id="env"></span
+    ><select id="site">
+      <option value="SZ">深圳</option>
+      <option value="WH">武汉</option></select
+    ><button id="auth">访问码</button>
+  </header>
+  <main>
+    <nav>
+      <h2>设备调试</h2>
+      <span id="stats" class="muted"></span><button class="push" id="sync">同步中台产品</button
+      ><button id="importBtn">导入物模型</button><button class="primary" id="add">＋ 创建设备</button>
+    </nav>
+    <div id="note" role="status"></div>
+    <div class="grid">
+      <aside>
+        <div class="tools">
+          <h3>模拟设备</h3>
+          <button class="push" id="batchBtn">批量操作</button>
+        </div>
+        <label><input id="search" placeholder="搜索设备 ID、产品名称或编码" /></label>
+        <div class="tools">
+          <select id="statusFilter" aria-label="设备状态">
+            <option value="">全部状态</option>
+            <option>在线</option>
+            <option>离线</option>
+            <option>连接中</option></select
+          ><small id="match"></small>
+        </div>
+        <div id="batchBar" hidden>
+          <div class="tools">
+            <button id="all">全选结果</button><button id="none">清空</button><small id="chosen"></small>
+          </div>
+          <div class="tools" style="margin-top: 10px">
+            <select id="batchAction">
+              <option value="online">批量上线</option>
+              <option value="offline">批量下线</option>
+              <option value="step">上报下一帧</option>
+              <option value="config">应用当前策略</option></select
+            ><button class="primary" id="applyBatch">执行</button>
+          </div>
+        </div>
+        <div class="list" id="list"></div>
+      </aside>
+      <section>
+        <article id="empty">
+          <h2>开始一次设备调试</h2>
+          <p>选择产品创建设备，上线后即可上报属性、触发事件或测试控制。</p>
+          <button class="primary" onclick="$('add').click()">选择产品并创建</button>
+        </article>
+        <div id="work" hidden>
+          <article>
+            <div class="row">
+              <h3 id="title"></h3>
+              <span id="status"></span><button class="push primary" id="toggle"></button
+              ><button id="remove">移除</button>
+            </div>
+            <div id="cards"></div>
+            <div id="trend" hidden>
+              <div class="row">
+                <select id="metric"></select
+                ><small id="range"></small><small class="push">最近 30 次上报</small>
+              </div>
+              <svg viewBox="0 0 800 70" preserveAspectRatio="none" id="plot">
+                <path stroke="#dfebed" d="M0 18H800 M0 35H800 M0 52H800" />
+                <path id="area" fill="#00aa9220" />
+                <path
+                  id="line"
+                  stroke="#009584"
+                  stroke-width="2.5"
+                  fill="none"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <div class="row">
+              <select id="dynamic">
+                <option value="yes">动态模拟</option>
+                <option value="no">固定值</option></select
+              >上报间隔 <input type="number" min="0" style="width: 85px" id="interval" /> 秒（0
+              关闭）<select id="mode">
+                <option value="ok">正常响应</option>
+                <option value="fail">模拟失败</option>
+                <option value="silent">不响应</option></select
+              ><button id="config">保存策略</button><button id="step">模拟下一帧</button>
+            </div>
+            <div id="cases"></div>
+            <details id="connection">
+              <summary>MQTT 连接与调试示例</summary>
+              <pre id="topics"></pre>
+            </details>
+          </article>
+          <article>
+            <div class="row">
+              <select id="op">
+                <option value="report">属性上报</option>
+                <option value="event">事件上报</option>
+                <option value="control">本地模拟下发</option></select
+              ><select id="event"></select
+              ><button class="push" id="reset">载入当前值</button>
+            </div>
+            <details>
+              <summary>选择属性 · 点击填入报文</summary>
+              <div id="schema"></div>
+            </details>
+            <div id="topic"></div>
+            <textarea id="payload" aria-label="报文 JSON" spellcheck="false"></textarea>
+            <div class="row">
+              <span class="muted" id="hint">JSON 报文数据</span
+              ><button class="push" id="format">格式化</button
+              ><button class="primary" id="send">发送报文</button>
+            </div>
+            <details>
+              <summary>物模型与最新属性</summary>
+              <pre id="values"></pre>
+            </details>
+          </article>
+          <article>
+            <div class="row">
+              <h3>报文记录</h3>
+              <small>最新在前 · 点击展开</small><button id="download">导出 JSON</button
+              ><button id="pause" class="push">暂停刷新</button>
+            </div>
+            <div id="filters" class="tools">
+              <select id="direction" aria-label="报文方向">
+                <option value="">全部报文</option>
+                <option>发送</option>
+                <option>接收</option>
+                <option>异常</option>
+              </select>
+              <input id="findLog" placeholder="搜索主题、消息 ID 或报文内容" /><small id="hits"></small>
+            </div>
+            <div id="feed"></div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="access">
+    <form method="dialog">
+      <label>访问码<input id="keyInput" type="password" autocomplete="off" /></label
+      ><button value="cancel">取消</button> <button class="primary" value="ok">连接</button>
+    </form>
+  </dialog>
+  <dialog id="create">
+    <h3>批量创建设备</h3>
+    <label>产品<select id="product"></select></label
+    ><label>设备 dKey / 批量前缀<input id="prefix" placeholder="留空按城市自动生成" /></label
+    ><label>数量<input type="number" id="count" min="1" max="100" value="1" /></label>
+    <p id="warning"></p>
+    <button onclick="$('create').close()">取消</button> <button class="primary" id="submit">创建</button>
+  </dialog>
+  <dialog id="model">
+    <h3>导入产品</h3>
+    <label>产品 pKey<input id="pid" /></label><label>产品名称<input id="name" /></label
+    ><input type="file" id="file" accept=".json" /><textarea
+      id="json"
+      placeholder='{"properties":[{"id":"power","valueType":{"type":"int"}}],"events":[{"id":"alarm"}]}'
+    ></textarea
+    ><button onclick="$('model').close()">取消</button> <button id="load" class="primary">导入</button>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      pretty = (x) => JSON.stringify(x, null, 2)
+    let state,
+      device,
+      selected,
+      paused = false,
+      version = 0
+    async function call(op, args = {}) {
+      const r = await fetch('/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Key': sessionStorage.keyCode || '' },
+        body: JSON.stringify({ op, site: $('site').value, id: selected, ...args }),
+      })
+      const j = await r.json()
+      if (j.error) throw Error(j.error)
+      return j
+    }
+    function fail(e) {
+      $('note').className = ''
+      $('note').textContent = e.message
+    }
+    async function run(op, args = {}) {
+      try {
+        $('note').textContent = '处理中…'
+        $('note').className = ''
+        $('submit').disabled = $('applyBatch').disabled = true
+        const site = $('site').value
+        const result = await call(op, args)
+        if (site !== $('site').value) return
+        if (op === 'create') {
+          selected = null
+          $('search').value = $('statusFilter').value = ''
+        }
+        if (op === 'sync' || op === 'import') device = null
+        document.querySelectorAll('dialog').forEach((x) => x.close())
+        $('note').textContent = result.message || ''
+        $('note').className = result.errors?.length ? '' : 'good'
+        await refresh()
+      } catch (e) {
+        fail(e)
+        if (document.querySelector('dialog[open]')) alert(e.message)
+        refresh()
+      } finally {
+        $('submit').disabled = false
+        updateBatch()
+      }
+    }
+    const chosen = new Set()
+    function visibleDevices() {
+      const q = $('search').value.trim().toLowerCase()
+      return (state?.devices || []).filter(
+        (d) =>
+          (!$('statusFilter').value || d.status === $('statusFilter').value) &&
+          [d.id, d.product, state.products.find((x) => x.id === d.product)?.name]
+            .join(' ')
+            .toLowerCase()
+            .includes(q),
+      )
+    }
+    function updateBatch() {
+      $('chosen').textContent = chosen.size + ' 台'
+      $('applyBatch').disabled = !chosen.size || chosen.size > 100
+    }
+    function drawList() {
+      if (!state) return
+      const rows = visibleDevices()
+      $('match').textContent = rows.length + ' 台'
+      for (const key of chosen) if (!state.devices.some((x) => x.id === key)) chosen.delete(key)
+      updateBatch()
+      $('list').replaceChildren()
+      for (const d of rows) {
+        const b = document.createElement('button'),
+          s = document.createElement('span'),
+          p = document.createElement('small')
+        s.textContent = d.status
+        s.className = d.status === '在线' ? 'online' : ''
+        p.textContent = d.id + ' · ' + d.product
+        b.append(s, state.products.find((x) => x.id === d.product)?.name || d.product, p)
+        if (selected === d.id) b.className = 'selected'
+        b.onclick = () => {
+          selected = d.id
+          draw()
+        }
+        const row = document.createElement('div')
+        row.className = 'entry'
+        if (!$('batchBar').hidden) {
+          const box = document.createElement('input')
+          box.type = 'checkbox'
+          box.checked = chosen.has(d.id)
+          box.setAttribute('aria-label', d.id)
+          box.onchange = () => {
+            if (box.checked) chosen.add(d.id)
+            else chosen.delete(d.id)
+            updateBatch()
+          }
+          row.append(box)
+        }
+        row.append(b)
+        $('list').append(row)
+      }
+    }
+    $('batchBtn').onclick = () => {
+      $('batchBar').hidden = !$('batchBar').hidden
+      $('batchBtn').textContent = $('batchBar').hidden ? '批量操作' : '完成'
+      chosen.clear()
+      drawList()
+    }
+    $('all').onclick = () => {
+      chosen.clear()
+      for (const d of visibleDevices().slice(0, 100)) chosen.add(d.id)
+      drawList()
+    }
+    $('none').onclick = () => {
+      chosen.clear()
+      drawList()
+    }
+    $('applyBatch').onclick = () => {
+      const action = $('batchAction').value
+      if (
+        !confirm(
+          $('batchAction').selectedOptions[0].textContent +
+            ' · ' +
+            chosen.size +
+            ' 台（含筛选隐藏项）\n' +
+            [...chosen].slice(0, 8).join('、') +
+            (chosen.size > 8 ? '…' : ''),
+        )
+      )
+        return
+      run('batch', {
+        ids: [...chosen],
+        data: { action },
+        mode: $('mode').value,
+        interval: +$('interval').value,
+        dynamic: $('dynamic').value === 'yes',
+      })
+    }
+    const topicRoot = () => (state.topicRoot || 'yph') + '/' + device.product + '/' + device.id + '/'
+    function reset() {
+      const op = $('op').value
+      $('topic').textContent =
+        topicRoot() + { report: 'post/properties', event: 'post/events', control: 'control/set' }[op]
+      $('event').hidden = op !== 'event' || !$('event').options.length
+      const p = state.products.find((x) => x.id === device.product)
+      const key = $('event').value
+      const writable = p.fields.filter((f) => !f.access?.length || f.access.includes('write'))
+      const cmd = Object.fromEntries(writable.slice(0, 1).map((f) => [f.id, device.values[f.id] ?? 1]))
+      $('hint').textContent =
+        op === 'event' && !key
+          ? '该模型无事件定义，使用自定义事件'
+          : op === 'control'
+            ? state.external
+              ? '测试中台下发并回读最新属性'
+              : '独立 MQTT 客户端下发并核验回执'
+            : 'JSON 报文数据'
+      $('payload').value = pretty(
+        op === 'event'
+          ? p.examples[key] || { code: key || 'device_startup', message: '模拟事件', data: {} }
+          : op === 'control' && writable.length
+            ? cmd
+            : device.values,
+      )
+    }
+
+    function scenarioButtons() {
+      const cases = {
+        waterHtr: {
+          开始用水: { power: 1, flowStat: 1, flame: 1, fanState: 1 },
+          停止用水: { flowStat: 0, flame: 0, fanState: 0 },
+          '调至 45 ℃': { tempSet: 45 },
+          关机: { power: 0, flame: 0, fanState: 0 },
+        },
+        stove: {
+          冬季供暖: { power: '1', mode: '1', waterFlow: '1', flame: '1' },
+          卫浴用水: { power: '1', waterFlow: '0', flame: '1' },
+          关机: { power: '0', flame: '0' },
+        },
+        swv: { 阀门开启: { status: 1, valveLvl: 5 }, 阀门关闭: { status: 0, valveLvl: 0 } },
+        wls: { 发生水浸: { submersion_state: 1 }, 恢复干燥: { submersion_state: 0 } },
+        door: { 开门: { door_state: 1 }, 关门: { door_state: 0 } },
+        smoke: { 烟雾报警: { smoke_state: 1 }, 报警恢复: { smoke_state: 0 } },
+        presence: { 有人: { people_state: 1 }, 无人: { people_state: 0 } },
+        sos: { 按下求助: { seek_help_state: 1 }, 复位: { seek_help_state: 0 } },
+        gaa: { 浓度升高: { gasValue: 35 }, 浓度恢复: { gasValue: 1 } },
+      }
+      const options = { ...cases[device.product] }
+      for (const k of ['battery', 'batPct', 'batteryCapacity'])
+        if (k in device.values) {
+          options['低电量'] = { [k]: 8 }
+          options['电量恢复'] = { [k]: 90 }
+        }
+      if ('rssi' in device.values) options['弱信号'] = { rssi: -93 }
+      const div = $('cases')
+      div.replaceChildren()
+      if (Object.keys(options).length) div.append('场景预填')
+      for (const [name, data] of Object.entries(options)) {
+        const b = document.createElement('button')
+        b.textContent = name
+        b.onclick = () => {
+          $('op').value = 'report'
+          reset()
+          $('payload').value = pretty(data)
+          $('hint').textContent = name + ' · 确认后点击发送报文'
+        }
+        div.append(b)
+      }
+    }
+    function trend() {
+      const k = $('metric').value
+      const a = state.logs
+        .filter((x) => x.id === selected && x.dir === '发送' && x.topic.endsWith('post/properties'))
+        .map((x) => x.body.data.find((f) => f.k === k)?.v)
+        .filter(Number.isFinite)
+        .slice(0, 30)
+        .reverse()
+      $('trend').hidden = a.length < 2
+      if (a.length < 2) return
+      const lo = Math.min(...a),
+        hi = Math.max(...a)
+      $('range').textContent = '最低 ' + lo + '  /  最高 ' + hi + '  /  最新 ' + a.at(-1)
+      const line =
+        'M' +
+        a
+          .map((v, i) =>
+            [(i * 800) / (a.length - 1), hi === lo ? 35 : 65 - ((v - lo) * 60) / (hi - lo)].join(' '),
+          )
+          .join(' L')
+      $('line').setAttribute('d', line)
+      $('area').setAttribute('d', line + ' L800 70 H0 Z')
+    }
+    $('metric').onchange = trend
+    function draw() {
+      const { devices, products, external, logs } = state
+      $('env').textContent = external ? '外部 MQTT' : '本地 MQTT'
+      $('sync').disabled = !state.canSync
+      $('sync').title = state.canSync ? '读取中台产品' : '配置 IOT_API、IOT_TOKEN 后重启服务'
+      $('stats').textContent =
+        devices.filter((d) => d.status === '在线').length +
+        ' 在线 / ' +
+        devices.length +
+        ' 台 · ' +
+        products.length +
+        ' 个产品'
+      const next = devices.find((d) => d.id === selected) || devices[0],
+        changed = device?.id !== next?.id
+      device = next
+      selected = next?.id
+      drawList()
+      $('empty').hidden = !!device
+      $('work').hidden = !device
+      if (!device) return
+      const p = products.find((x) => x.id === device.product)
+      $('title').textContent = p.name + ' / ' + selected
+      $('status').textContent = device.status
+      $('status').className = device.status === '在线' ? 'online' : ''
+      $('step').disabled = device.status !== '在线'
+      const keys = [
+        'tempSet',
+        'outTemp',
+        'heatTemp',
+        'bathTemp',
+        'power',
+        'flame',
+        'battery',
+        'rssi',
+        'status',
+        'gasValue',
+        'valveLvl',
+        'submersion_state',
+      ]
+      const visible = [...new Set([...keys, ...Object.keys(device.values)])]
+        .filter((k) => Object.hasOwn(device.values, k))
+        .slice(0, 4)
+      function pick(k) {
+        if ($('op').value === 'event') $('op').value = 'report'
+        reset()
+        $('payload').value = pretty({ [k]: device.values[k] ?? 1 })
+        $('payload').focus()
+      }
+      const cards = $('cards')
+      const sig = selected + JSON.stringify(visible.map((k) => device.values[k]))
+      if (cards.sig !== sig) {
+        cards.sig = sig
+        cards.replaceChildren()
+        for (const k of visible) {
+          const f = p.fields.find((x) => x.id === k),
+            v = device.values[k],
+            t = f?.valueType || {}
+          const b = document.createElement('button'),
+            val = document.createElement('b'),
+            id = document.createElement('small')
+          const unit =
+            t.unit === 'celsiusDegrees' || /温度/.test(f?.name || '')
+              ? ' ℃'
+              : k === 'rssi'
+                ? ' dBm'
+                : k === 'battery'
+                  ? ' %'
+                  : t.unit
+                    ? ' ' + t.unit
+                    : ''
+          val.textContent =
+            t.elements?.find((x) => String(x.value) === String(v))?.text ?? String(v) + unit
+          id.textContent = k
+          b.append(f?.name || k, val, id)
+          b.onclick = () => pick(k)
+          cards.append(b)
+        }
+      }
+      if (changed) {
+        $('topics').textContent = [
+          external
+            ? '外部 MQTT · 连接参数由服务端配置'
+            : '本地 Broker · mqtt://127.0.0.1:' + state.localPort + '（服务端本机）',
+          '1. 点击上线，订阅 ' + topicRoot() + '#',
+          '2. 发送属性或事件，核对 post/properties 和 post/events',
+          '3. 控制下发 ' + topicRoot() + 'control/set',
+          '4. 在 control/reply 核对 originMsgId，成功后查看最新属性',
+        ].join('\n')
+        $('dynamic').value = device.dynamic ? 'yes' : 'no'
+        $('schema').replaceChildren(
+          ...p.fields.map((f) => {
+            const b = document.createElement('button'),
+              t = f.valueType || {}
+            b.textContent =
+              (f.name || f.id) +
+              ' · ' +
+              f.id +
+              ' ' +
+              (t.elements?.map((e) => e.value + ' ' + e.text).join(' / ') ||
+                (t.min != null || t.max != null
+                  ? (t.min ?? '…') + ' ~ ' + (t.max ?? '…')
+                  : t.type || ''))
+            b.onclick = () => pick(f.id)
+            return b
+          }),
+        )
+      }
+      $('toggle').textContent = device.pending ? '重试激活' : device.status === '离线' ? '上线' : '下线'
+      $('send').disabled = device.status !== '在线'
+      $('op').options[2].textContent = external ? '测试中台下发' : '本地模拟下发'
+      $('op').options[2].disabled = external && state.controlDevice !== selected
+      if (changed) {
+        $('interval').value = device.interval
+        $('mode').value = device.mode
+        $('op').value = 'report'
+        $('event').replaceChildren(...p.events.map((x) => new Option(x, x)))
+        reset()
+      }
+      $('values').textContent = pretty({ 属性: device.values, 事件: p.events })
+      if (changed) {
+        scenarioButtons()
+        const numeric = p.fields.filter(
+          (f) => Number.isFinite(device.values[f.id]) && f.valueType?.type !== 'enum',
+        )
+        $('metric').replaceChildren(...numeric.map((f) => new Option(f.name || f.id, f.id)))
+        const important = numeric.find((f) =>
+          ['outTemp', 'bathTemp', 't1', 'rssi', 'temperature'].includes(f.id),
+        )
+        if (important) $('metric').value = important.id
+      }
+      if (paused && !changed && $('feed').sig) return
+      trend()
+      const feed = $('feed'),
+        rows = filteredLogs()
+      $('hits').textContent = rows.length + ' 条'
+      const feedSig = selected + JSON.stringify(rows[0]) + rows.length
+      if (feed.sig === feedSig) return
+      const opened = new Set([...feed.querySelectorAll('details[open]')].map((x) => x.dataset.key))
+      feed.sig = feedSig
+      feed.textContent = rows.length
+        ? ''
+        : $('findLog').value || $('direction').value
+          ? '没有匹配的报文'
+          : '等待设备报文…'
+      for (const x of rows) {
+        const el = document.createElement('details'),
+          sum = document.createElement('summary'),
+          b = document.createElement('b'),
+          pre = document.createElement('pre')
+        el.dataset.key = x.time + x.topic
+        el.open = opened.has(el.dataset.key)
+        el.className = 'log'
+        b.textContent = x.dir
+        b.className = x.dir === '接收' ? 'in' : x.dir === '发送' ? '' : 'err'
+        sum.append(new Date(x.time).toLocaleTimeString(), b, x.topic)
+        pre.textContent = pretty(x.body)
+        el.append(sum, pre)
+        const op = x.topic.endsWith('/post/properties')
+          ? 'report'
+          : x.topic.endsWith('/post/events')
+            ? 'event'
+            : x.topic.endsWith('/control/set')
+              ? 'control'
+              : null
+        if (
+          op &&
+          Array.isArray(x.body?.data) &&
+          x.body.data.length &&
+          !(op === 'control' && state.external)
+        ) {
+          const reuse = document.createElement('button')
+          reuse.textContent = '载入编辑器'
+          reuse.onclick = () => {
+            $('op').value = op
+            reset()
+            const data =
+              op === 'event'
+                ? x.body.data[0]
+                : Object.fromEntries(
+                    x.body.data.filter((f) => typeof f?.k === 'string').map((f) => [f.k, f.v]),
+                  )
+            $('payload').value = pretty(data)
+            $('payload').focus()
+            $('hint').textContent = '已载入历史数据，发送时生成新消息 ID'
+          }
+          el.append(reuse)
+        }
+        feed.append(el)
+      }
+    }
+    function filteredLogs() {
+      const dir = $('direction').value,
+        q = $('findLog').value.trim().toLowerCase()
+      return (state?.logs || []).filter(
+        (x) =>
+          x.id === selected &&
+          (!dir || dir === x.dir || (dir === '异常' && x.dir === '失败')) &&
+          (!q || (x.topic + JSON.stringify(x.body)).toLowerCase().includes(q)),
+      )
+    }
+    $('findLog').oninput = $('direction').onchange = () => {
+      if (device) {
+        $('feed').sig = null
+        draw()
+      }
+    }
+    $('format').onclick = () => {
+      try {
+        $('payload').value = pretty(JSON.parse($('payload').value))
+      } catch (e) {
+        fail(e)
+      }
+    }
+    async function refresh() {
+      const n = ++version
+      try {
+        const j = await call('state')
+        if (n === version) {
+          state = j
+          draw()
+        }
+      } catch (e) {
+        fail(e)
+      }
+    }
+    $('site').onchange = () => {
+      chosen.clear()
+      $('search').value = $('statusFilter').value = $('findLog').value = $('direction').value = ''
+      $('note').textContent = ''
+      selected = device = state = null
+      $('work').hidden = true
+      $('list').replaceChildren()
+      refresh()
+    }
+    $('search').oninput = $('statusFilter').onchange = drawList
+    $('auth').onclick = () => {
+      $('keyInput').value = ''
+      $('access').showModal()
+    }
+    $('access').onclose = () => {
+      if ($('access').returnValue !== 'ok') return
+      sessionStorage.keyCode = $('keyInput').value
+      $('keyInput').value = ''
+      state = device = selected = null
+      chosen.clear()
+      $('list').replaceChildren()
+      $('work').hidden = true
+      $('note').textContent = ''
+      refresh()
+    }
+    $('sync').onclick = () => run('sync')
+    $('add').onclick = () => {
+      if (!state) return refresh()
+      $('product').replaceChildren(
+        ...state.products.map(
+          (p) => new Option(p.name + ' / ' + p.id + (p.localOnly ? ' · 本地模拟' : ''), p.id),
+        ),
+      )
+      $('warning').textContent = state.register
+        ? '将写入中台并激活，请确认测试号段。'
+        : '仅在模拟器中创建。批量编号追加 -001 等后缀。'
+      $('create').showModal()
+    }
+    $('submit').onclick = () =>
+      run('create', {
+        id: $('prefix').value.trim(),
+        productId: $('product').value,
+        count: +$('count').value,
+      })
+    $('importBtn').onclick = () => $('model').showModal()
+    $('file').onchange = async (e) => ($('json').value = await e.target.files[0].text())
+    $('load').onclick = () => {
+      try {
+        const m = JSON.parse($('json').value)
+        run('import', {
+          data: Array.isArray(m)
+            ? m
+            : { ...m, id: $('pid').value || m.id, name: $('name').value || m.name },
+        })
+      } catch (e) {
+        alert(e.message)
+      }
+    }
+    $('toggle').onclick = () =>
+      run(device.pending ? 'deploy' : device.status === '离线' ? 'online' : 'offline')
+    $('remove').onclick = () => confirm('仅移除本地设备 ' + selected + '？') && run('remove')
+    $('step').onclick = () => run('step')
+    $('config').onclick = () =>
+      run('config', {
+        dynamic: $('dynamic').value === 'yes',
+        interval: +$('interval').value,
+        mode: $('mode').value,
+      })
+    $('op').onchange = $('event').onchange = $('reset').onclick = reset
+    $('send').onclick = () => {
+      try {
+        if (
+          state.external &&
+          $('op').value === 'control' &&
+          !confirm('向测试中台模拟设备 ' + selected + ' 下发以下属性？\n' + $('payload').value)
+        )
+          return
+        run($('op').value, { data: JSON.parse($('payload').value) })
+      } catch (e) {
+        fail(e)
+      }
+    }
+    $('download').onclick = () => {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([pretty(filteredLogs())], { type: 'application/json' }))
+      a.download = selected + '-messages.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }
+    $('pause').onclick = () => {
+      paused = !paused
+      $('pause').textContent = paused ? '继续刷新' : '暂停刷新'
+      if (!paused && device) draw()
+    }
+    refresh()
+    setInterval(refresh, 2000)
+  </script>
+</html>
